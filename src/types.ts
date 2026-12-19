@@ -5,7 +5,7 @@ export type LayoutEdit = { type: 'add'; page: number; box: Box }
   | { type: 'split'; index: number; x: number }
   | { type: 'remove' | 'merge'; index: number };
 export interface Note {
-  string: number; fret: number; bbox: Box; dead?: boolean; tie?: boolean; slide?: boolean;
+  string: number; fret: number; bbox: Box; dead?: boolean; tie?: boolean; slide?: boolean; slideIn?: boolean; slideDown?: boolean; palmMute?: boolean;
   harmonic?: { type: 'natural' | 'artificial' | 'tap'; touch: number };
   raw?: string; parenthesized?: boolean; linkEvidence?: RecognitionEvidence;
   inferredContinuation?: boolean;

@@ -52,6 +52,27 @@ class ScanningGapTests(unittest.TestCase):
         return {'bbox': [0, 0, 100, 100], 'beats': [{'duration': duration, 'denominator': 4, 'dotted': False, 'notes': [{'string': 3, 'fret': fret}]}],
                 'status': 'review', 'confirmed': False, 'issues': [], 'unresolved': []}
 
+    def test_clipped_harmonic_needs_the_same_string_digits_position_and_time(self):
+        first = self.bar()
+        first['staffGeometry'] = {'lines': [10,20,30,40,50,60]}
+        first['beats'][0]['x'] = 20
+        other = deepcopy(first)
+        first['unresolved'].append(dict(raw='0<12', string=1, bbox=[18,6,41,14]))
+        harmonic = dict(string=1, fret=0, raw='0<12>', bbox=[18,6,46,14],
+                        harmonic=dict(type='artificial',touch=12))
+        other['beats'][0]['notes'].append(harmonic)
+        for changed, shifted, expected in [({}, {}, True), ({'raw':'0<19>'}, {}, False),
+                                           ({'string':2}, {}, False), ({}, {'x':30}, False),
+                                           ({}, {'duration':.5}, False)]:
+            candidate = deepcopy(other)
+            candidate['beats'][0]['notes'][-1].update(changed)
+            candidate['beats'][0].update(shifted)
+            result = reconcile([deepcopy(first), candidate], [3,4])
+            notes = result['beats'][0]['notes']
+            self.assertEqual(notes, first['beats'][0]['notes'] + ([harmonic] if expected else []))
+            self.assertFalse(result['confirmed'])
+            self.assertFalse(result['scaleCheck']['agreement'])
+
     def test_native_pixels_are_not_overruled_by_two_matching_upsampling_errors(self):
         result = reconcile([self.bar(4), self.bar(0), self.bar(0)], [1.333, 2, 3], preserve_primary=True)
         self.assertEqual(result['beats'][0]['notes'][0]['fret'], 4)

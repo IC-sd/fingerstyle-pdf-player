@@ -37,6 +37,70 @@ def bars_until(fragment, number):
 
 
 class AccuracyTests(unittest.TestCase):
+    def test_farewell_outlines_whole_notes_and_bass_only_mutes(self):
+        _, bars = bars_until('诀别书',71)
+        self.assertEqual(len(bars),71)
+        for m in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in m['beats']),4,msg=m['number'])
+            self.assertTrue(all(b['duration'] or b.get('grace') for b in m['beats']))
+        grace, main = bars[17]['beats']
+        self.assertTrue(grace['grace'] and grace['hammerToNext'])
+        self.assertEqual([(b['notes'][0]['fret'],b['duration']) for b in (grace,main)],[(9,0),(7,4)])
+        self.assertEqual((bars[18]['tempo'], bars[63]['tempo']),(110,100))
+        self.assertEqual({n['string'] for n in bars[18]['beats'][0]['notes'] if n.get('palmMute')},{5})
+        self.assertFalse(any(n.get('palmMute') for n in bars[18]['beats'][3]['notes']))
+        self.assertTrue(next(n for n in bars[19]['beats'][0]['notes'] if n['string']==5)['palmMute'])
+        for number in (26,48,49):
+            rest, = [b for b in bars[number-1]['beats'] if not b['notes']]
+            self.assertEqual(rest['duration'],.5)
+        for number,strings in ((48,{3,4,6}),(49,{4,5})):
+            beats = bars[number-1]['beats']
+            self.assertEqual([b['duration'] for b in beats[:3]],[.75,.25,.5])
+            self.assertEqual({t['string'] for t in beats[4]['notes'] if t.get('tie')},strings)
+        self.assertEqual([b.get('tuplet') for b in bars[39]['beats'][-3:]],[[3,2]]*3)
+        chord, = bars[66]['beats']
+        self.assertEqual((chord['duration'],chord['arpeggio'],chord['stroke']),(4,True,'down'))
+        self.assertEqual({n['string']:n['fret'] for n in chord['notes']},{3:2,4:4,6:0})
+        self.assertEqual(bars[-1]['beats'][0]['notes'][0]['harmonic'],dict(type='artificial',touch=12))
+
+    def test_fractures_sliding_graces_tied_chords_and_rests(self):
+        _, bars = bars_until('Fractures',88)
+        self.assertEqual(len(bars),88)
+        for m in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in m['beats']),4,msg=m['number'])
+            self.assertTrue(all(b['duration'] or b.get('grace') for b in m['beats']))
+        for n in (21,23,61,63):
+            beats = bars[n-1]['beats']
+            self.assertEqual({t['string'] for t in beats[0]['notes'] if t.get('slideIn')},{1,3})
+            ornaments = [b for b in beats if b.get('grace')]
+            self.assertEqual(len(ornaments),4)
+            self.assertEqual({t['string'] for t in ornaments[0]['notes'] if t.get('slide')},{1,3})
+            self.assertEqual([(t['string'],t['fret'],bool(t.get('slide'))) for b in ornaments[1:] for t in b['notes']],
+                             [(2,5,True),(2,6,True),(2,5,False)])
+        for n in (20,60):
+            harmonic = next(t for t in bars[n-1]['beats'][0]['notes'] if t['string']==1)
+            self.assertEqual((harmonic['fret'],harmonic['harmonic']), (0,dict(type='artificial',touch=12)))
+        for n in (20,22,60,62):
+            beat = bars[n-1]['beats'][-2]
+            self.assertEqual({t['string']:t['fret'] for t in beat['notes']},{1:5,3:5})
+            self.assertTrue(all(t.get('slide') for t in beat['notes']),n)
+        self.assertEqual({t['string'] for t in bars[21]['beats'][-3]['notes'] if t.get('slideDown')},{4,6})
+        for k in (2,6):
+            held = bars[32]['beats'][k]
+            self.assertEqual({t['string'] for t in held['notes'] if t.get('tie')},{2,3,4,5})
+        self.assertEqual([(b['offset'],b['duration']) for b in bars[71]['beats'] if not b['notes']],[(2,.25),(3,.25)])
+
+    def test_missing_stems_require_positive_engraving_evidence(self):
+        from engraved_tab import _whole, _quarter_triplet
+        beats = [dict(x=25, duration=0, notes=[dict(string=1,fret=7)])]
+        self.assertFalse(_whole(beats,[],list(range(100,151,10)),10,0,230))
+        self.assertEqual(beats[0]['duration'],0)
+        beats = [dict(x=20*i, duration=1, denominator=4, notes=[dict(string=1,fret=7)]) for i in range(5)]
+        label = dict(text='3',bbox=[58,132,62,138])
+        self.assertFalse(_quarter_triplet(beats,[label],100,10))
+        self.assertFalse(_quarter_triplet(beats,[dict(label,flags=2,bbox=[58,112,62,118])],100,10))
+        self.assertFalse(any(b.get('tuplet') for b in beats))
+
     def test_silence_half_rests_parallel_slides_and_triplets(self):
         _, bars = bars_until('Silence', 76)
         self.assertEqual(len(bars),76)

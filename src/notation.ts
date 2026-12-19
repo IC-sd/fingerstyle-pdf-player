@@ -12,7 +12,7 @@ function formatVoice(measure: Measure): string {
     const duration = `${b.denominator}${'.'.repeat(b.dots ?? (b.dotted ? 1 : 0))}`;
     const notes = b.notes.length ? b.notes.map(n => {
       const harmonic = n.harmonic ? `@${{ natural: 'N', artificial: 'A', tap: 'T' }[n.harmonic.type]}${n.harmonic.touch}` : '';
-      return `${n.string}:${n.dead ? 'x' : n.fret}${harmonic}${n.tie ? '~' : ''}${n.slide ? '/' : ''}`;
+      return `${n.string}:${n.slideIn ? '/' : ''}${n.dead ? 'x' : n.fret}${harmonic}${n.tie ? '~' : ''}${n.slide ? '/' : n.slideDown ? 'v' : ''}${n.palmMute ? 'm' : ''}`;
     }).join(',') : b.percussion || 'r';
     const flags = [b.hammerToNext ? 'H' : '', b.palmMute ? 'PM' : '', b.stroke === 'down' ? 'DS' : b.stroke === 'up' ? 'US' : '',
       b.arpeggio ? 'AR' : '', b.tapping ? 'TAP' : '', b.notes.length ? b.percussion : '', b.letRing ? 'LR' : '', b.tuplet ? `T${b.tuplet.join(':')}` : '', b.grace ? 'G' : ''].filter(Boolean);
@@ -45,13 +45,16 @@ export function parseBeats(text: string, measure: Measure): Beat[] {
     if (!match || !content) throw new Error(`第 ${index + 1} 行时值或音符格式不正确`);
     const existing = measure.beats[index];
     const notes: Note[] = ['r', 'tap', 'slap'].includes(content) ? [] : content.split(',').map(token => {
-      const m = token.match(/^([1-6]):(\d{1,2}|x)(?:@([NAT])(\d+(?:\.\d+)?))?(~)?(\/)?$/);
-      if (!m || Number(m[2]) > 24) throw new Error(`第 ${index + 1} 行弦、品位或技巧格式不正确`);
-      if (m[2] === 'x' && m[3]) throw new Error('制音与泛音不能同时设置');
-      const string = Number(m[1]);
-      const harmonic = m[3] ? { type: ({ N: 'natural', A: 'artificial', T: 'tap' } as const)[m[3] as 'N' | 'A' | 'T'], touch: Number(m[4]) } : undefined;
+      const m = token.match(/^([1-6]):(\/)?(\d{1,2}|x)(?:@([NAT])(\d+(?:\.\d+)?))?(~)?(\/|v)?(m)?$/);
+      if (!m || Number(m[3]) > 24) throw new Error(`第 ${index + 1} 行弦、品位或技巧格式不正确`);
+      const [, stringText, slideIn, fret, kind, touch, tie, slide, mute] = m;
+      if (fret === 'x' && kind) throw new Error('制音与泛音不能同时设置');
+      if (slideIn && (fret === 'x' || tie)) throw new Error('死音或延音不能同时设置滑入');
+      const string = Number(stringText);
+      const harmonic = kind ? { type: ({ N: 'natural', A: 'artificial', T: 'tap' } as const)[kind as 'N' | 'A' | 'T'], touch: Number(touch) } : undefined;
       if (harmonic && (harmonic.touch < 2.4 || harmonic.touch > 24)) throw new Error('泛音触点应在 2.4–24 品之间');
-      return { string, fret: m[2] === 'x' ? 0 : Number(m[2]), dead: m[2] === 'x', harmonic, tie: Boolean(m[5]), slide: Boolean(m[6]),
+      return { string, fret: fret === 'x' ? 0 : Number(fret), dead: fret === 'x', harmonic, tie: Boolean(tie), slide: slide === '/',
+        ...(slideIn ? { slideIn:true } : {}), ...(slide === 'v' ? { slideDown:true } : {}), ...(mute ? { palmMute:true } : {}),
         bbox: existing?.notes.find(n => n.string === string)?.bbox || existing?.notes[0]?.bbox || measure.bbox };
     });
     const hits = flags.filter(flag => flag === 'tap' || flag === 'slap');

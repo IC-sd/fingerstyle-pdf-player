@@ -29,6 +29,21 @@ const gates = (file: midi.MidiFile) => file.events.filter(e => e instanceof midi
 }).sort();
 const bends = (file: midi.MidiFile) => file.events.filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent).map(e => [e.tick, e.noteKey, e.value].join(':')).sort();
 
+test('an individual muted bass and unnumbered slides survive editing and reach separate MIDI strings', () => {
+  const b = bar();
+  const text = '4 1:/8,3:/9,5:1m\n4 4:5v,6:3v\n2 2:3';
+  b.beats = parseBeats(text,b);
+  assert.equal(formatBeats(b),text);
+  const file = buildGuitarMidi(buildScore(document([b]),[b]));
+  const gate = (track: number) => (file.events.find(e=>e instanceof midi.NoteOffEvent && e.track===track))?.tick ?? 0;
+  assert.ok(gate(4)>0 && gate(4)<480 && gate(0)>=960 && gate(2)>=960);
+  for (const track of [0,2,3,5]) {
+    const bends = file.events.filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent && e.track===track);
+    assert.ok(bends.length>2 && bends.some(e=>e.value<2147483648));
+  }
+  assert.throws(()=>parseBeats('4 1:/8~',b),/滑入/);
+});
+
 test('percussion, chords and ties survive editing without extra guitar attacks', () => {
   const b = bar();
   const text = '4 2:0,3:0 DS slap\n4 2:0~,3:0~ tap\n4 slap\n4 2:0,3:0 US';

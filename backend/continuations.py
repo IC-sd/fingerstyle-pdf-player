@@ -174,6 +174,45 @@ def inner_tie(ink, previous, x, rows, gap):
     return False
 
 
+def chord_arcs(ink, prior, x, rows, gap):
+    """Stacked short ties on a closely spaced chord straddle adjacent lines.
+
+    Require two diverging arms on each linked string and corroboration
+    from both sides of the chord. Never extend the whole chord by default.
+    """
+    if len(prior['notes']) < 3 or not 1.32*gap < x-prior['x'] < 2*gap or gap<12:
+        return set()
+    result = set()
+    for note in prior['notes']:
+        s = note['string']
+        if s in (1,6):
+            continue
+        direction = 1 if s<=3 else -1
+        row = rows[s-1-direction]
+        left,right = round(prior['x']+.14*gap),round(x+.04*gap)
+        ys = np.rint(row+direction*np.arange(round(.08*gap),round(.47*gap))).astype(int)
+        if ys.min()<0 or ys.max()>=len(ink) or right<=left:
+            continue
+        spans=[]
+        for line in ink[ys,left:right]:
+            pts = np.flatnonzero(line)
+            if not len(pts) or len(pts) > gap*.78:
+                continue
+            if np.max(np.diff(pts),initial=0) > .15*gap:
+                # A digit on the adjacent string can intrude from the left.
+                # Keep the two strokes flanking the widest white space.
+                parts = np.split(pts,np.flatnonzero(np.diff(pts)>1)+1)
+                a,z = max(zip(parts,parts[1:]), key=lambda pair:pair[1][0]-pair[0][-1])
+                spans.append((a[0],z[-1]))
+        if len(spans)<max(2,round(.13*gap)):
+            continue
+        a,z = np.array(spans).T
+        if (.35*gap < z[-1]-a[-1] < 1.7*gap and z[-1]-a[-1] > z[0]-a[0]+gap*.08
+                and max(np.diff(a))<=1 and min(np.diff(z))>=-1 and abs(a[-1]+z[-1]-a[0]-z[0])<.25*gap):
+            result.add(s)
+    return result if len(result)>=2 and min(result)<=3<max(result) else set()
+
+
 def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolved=(), max_tie_width=2.5):
     low, high = round(rows[-1] + gap * .55), min(ink.shape[0], round(rows[-1] + gap * 4.5))
     if high <= low: return []
@@ -200,6 +239,7 @@ def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolv
         # A separated half-note stub is shorter than ordinary downstems.
         if not long and rhythm['denominator'] != 2: continue
         notes = []
+        stacked = chord_arcs(ink,prior,x,rows,gap)
         for old in prior['notes']:
             if old.get('dead') or old.get('slide'): continue
             # Repeated blank stems can be spaced much farther apart than
@@ -209,7 +249,7 @@ def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolv
             if extended and not old.get('inferredContinuation'): continue
             curve = short_tie(ink, old, x, rows, gap, 4.5 if extended else max_tie_width)
             if extended and curve and curve[2]-curve[0] < (x-prior['x'])*.55: continue
-            if curve or (not extended and inner_tie(ink, old, x, rows, gap)):
+            if curve or old['string'] in stacked or (not extended and inner_tie(ink, old, x, rows, gap)):
                 note = deepcopy(old)
                 note.update(x=x, tie=True, inferredContinuation=True, bbox=[x-gap*.2, rows[old['string']-1]-gap*.3, x+gap*.2, rows[old['string']-1]+gap*.3],
                             linkEvidence={'state':'inferred','detail':'无品位符干与同弦短连接弧共同确定延音拍'})

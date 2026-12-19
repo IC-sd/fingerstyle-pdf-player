@@ -14,7 +14,7 @@ from raster import locate_measures, detect_layout
 from tuning import STANDARD_TUNING, detect_tuning, evidence
 from recognition_evidence import resolve_parentheses, measure_evidence, artificial_harmonic_issue
 
-VERSION = "tab-omr-1.18"
+VERSION = "tab-omr-1.19"
 
 
 def spans_of(page):
@@ -187,7 +187,8 @@ def rhythm_for(x, staff, drawings, spans):
     beam_ys = []
     for drawing in drawings:
         r = drawing["rect"]
-        if drawing.get("fill") is not None and r.width > gap * 0.5 and gap * 0.08 < r.height < gap * 0.9:
+        if (drawing.get("fill") is not None and r.width > gap * 0.5 and gap * 0.08 < r.height < gap * 0.9
+                and not any(item[0]=='c' for item in drawing['items'])):
             if r.x0 - gap * 0.12 <= stem_x <= r.x1 + gap * 0.12 and bottom + gap * 0.3 < r.y0 <= stem_end + gap * 0.2:
                 if stem_end - r.y1 < gap * 1.8:
                     beam_ys.append((r.y0 + r.y1) / 2)
@@ -260,8 +261,8 @@ def parse_page(page, page_index, start_index, meter, image_staffs=None):
                        and staff['ys'][-1]+gap*1.5 < max(a.y,z.y) < staff['ys'][-1]+gap*3.5
                        and abs(a.y-z.y) > gap*.8]
         boundaries, tokens = bar_boundaries(staff, drawings), note_tokens(staff, spans, early_stems)
-        from symbols import outlined_quarter_rests
-        for rest in outlined_quarter_rests(page, staff, rhythm_drawings):
+        from symbols import outlined_rests
+        for rest in outlined_rests(page, staff, rhythm_drawings):
             if not any(abs(token['x']-rest['x']) < gap*.7 for token in tokens):
                 tokens.append(rest)
         tokens.sort(key=lambda token: token['x'])
@@ -390,6 +391,9 @@ def parse_page(page, page_index, start_index, meter, image_staffs=None):
                     measure.update(index=index, number=index + 1, id=f'p{page_index + 1}-m{index + 1}')
     from printed_rhythm import recover_page
     recover_page(page, measures, render_cache)
+    if staffs:
+        from engraved_tab import read_engraving
+        read_engraving(page, measures, staffs, drawings, spans)
     if not staffs:
         from tab_marks import short_ending
         short_ending(page, measures, render_cache)

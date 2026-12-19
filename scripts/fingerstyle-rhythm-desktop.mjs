@@ -32,7 +32,7 @@ const report = {
   frontendSha256: await digest(path.join(appRoot, 'dist/index.html')),
   files: [],
 };
-for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症']) {
+for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症', '诀别书', 'Fractures']) {
   const name = names.find(n => n.endsWith('.pdf') && n.includes(fragment));
   assert.ok(name, fragment);
   const file = path.join(corpus, name);
@@ -40,7 +40,7 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   const { document: doc } = await library.importPdf(file);
   assert.equal(doc.id, sha256);
   assert.equal(await digest(file), sha256);
-  assert.equal(doc.recognizer, 'tab-omr-1.18');
+  assert.equal(doc.recognizer, 'tab-omr-1.19');
   const playback = prepareAudition(doc, doc.measures);
   assert.equal(playback.error, '');
   const auditionBar = number => {
@@ -49,6 +49,67 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
     const attacks = events.filter(e=>e instanceof midi.NoteOnEvent);
     return { ticks:score.masterBars[0].calculateDuration(), attacks, events };
   };
+  if (fragment === '诀别书') {
+    assert.deepEqual(playback.estimated, []);
+    assert.deepEqual(doc.tuning, [62,60,55,48,40,33]);
+    assert.deepEqual([doc.measures[18].tempo, doc.measures[63].tempo], [110,100]);
+    const pull = auditionBar(18);
+    assert.equal(pull.ticks, 3840);
+    assert.deepEqual(pull.attacks.map(a=>[a.tick,a.noteKey]), [[0,76],[120,74]]);
+    const first = auditionBar(19);
+    const endOn = track => first.events.find(e=>e instanceof midi.NoteOffEvent && e.track===track).tick;
+    const bassEnd = endOn(4), melodyEnd = endOn(2);
+    assert.ok(bassEnd > 0 && bassEnd < 480 && melodyEnd > 960);
+    const triplet = auditionBar(40);
+    const tripletTicks = [...new Set(triplet.attacks.filter(a=>a.tick>=1920).map(a=>a.tick))];
+    assert.equal(triplet.ticks, 3840);
+    assert.deepEqual(tripletTicks, [1920,2560,3200]);
+    for (const number of [48,49]) {
+      const held = auditionBar(number);
+      assert.equal(held.ticks, 3840);
+      assert.deepEqual([...new Set(held.attacks.filter(a=>a.tick>=960 && a.tick<2400).map(a=>a.tick))], [1440]);
+    }
+    const arpeggio = auditionBar(67).attacks.map(a=>[a.tick,a.noteKey]);
+    assert.deepEqual(arpeggio, [[0,38],[60,57],[120,62]]);
+    const harmonic = auditionBar(71).attacks;
+    assert.deepEqual(harmonic.map(a=>a.noteKey), [72]);
+    report.farewell = { tripletTicks, arpeggio, harmonicKey:harmonic[0].noteKey, bassEnd, melodyEnd };
+  }
+  if (fragment === 'Fractures') {
+    assert.deepEqual(playback.estimated, []);
+    const ornaments = [21,23,61,63];
+    const neutral = 0x80000000;
+    for (const number of ornaments) {
+      const phrase = auditionBar(number);
+      assert.equal(phrase.ticks, 3840);
+      const turns = phrase.attacks.filter(a=>a.track===1 && a.tick>=2790 && a.tick<=2880);
+      assert.deepEqual(turns.map(a=>[a.tick,a.noteKey]), [[2790,68],[2820,69],[2850,68],[2880,66]]);
+      const bends = phrase.events.filter(e=>e instanceof midi.NoteBendEvent);
+      for (const track of [0,2]) assert.ok(bends.some(e=>e.track===track && e.tick<240 && e.value<neutral));
+      assert.ok(bends.some(e=>e.track===1 && e.tick>=2790 && e.tick<2820 && e.value>neutral));
+      assert.ok(bends.some(e=>e.track===1 && e.tick>=2820 && e.tick<2850 && e.value<neutral));
+    }
+    const slideBars = [20,22,60,62];
+    for (const number of slideBars) {
+      const pair = auditionBar(number);
+      if (number===20 || number===60)
+        assert.deepEqual(pair.attacks.filter(a=>a.tick===0).map(a=>a.noteKey).sort((a,b)=>a-b), [52,80]);
+      assert.deepEqual(pair.attacks.filter(a=>a.tick>=2880).map(a=>[a.tick,a.noteKey]),
+        [[2880,73],[2880,64],[3360,75],[3360,66]]);
+      for (const track of [0,2]) assert.ok(pair.events.some(e=>e instanceof midi.NoteBendEvent &&
+        e.track===track && e.tick>=2880 && e.tick<3360 && e.value>neutral));
+    }
+    const exit = auditionBar(22);
+    const falls = [3,5].map(track=>exit.events.filter(e=>e instanceof midi.NoteBendEvent &&
+      e.track===track && e.tick>=1920 && e.tick<2880 && e.value<neutral).length);
+    assert.ok(falls.every(count=>count>2));
+    const tied = auditionBar(33).attacks.filter(a=>a.tick===720 || a.tick===1920);
+    assert.deepEqual(tied.map(a=>[a.tick,a.channel,a.noteKey]), [[720,9,43]]);
+    const ending = auditionBar(72);
+    assert.equal(ending.ticks, 3840);
+    assert.deepEqual(ending.attacks.filter(a=>a.tick>=1920).map(a=>a.tick), [2160,2400,2640,3120]);
+    report.fractures = { ornaments, slideBars, falls, drumOnlyTick:tied[0].tick };
+  }
   if (fragment === 'Insomnia失眠症') {
     assert.deepEqual(playback.estimated, []);
     const intro = auditionBar(1);
@@ -242,7 +303,7 @@ try {
     await button('停止').click();
     Object.assign(report.files[index], {first, last, audibleAndHighlighted:true});
     // Exercise the actual corrected phrases as well as the opening.
-    const from = [['Call You Tonight',7], ['Insomnia',3], ['静悄悄',13], ['Silence',24]]
+    const from = [['Call You Tonight',7], ['Insomnia',3], ['静悄悄',13], ['Silence',24], ['诀别书',48], ['Fractures',21]]
       .find(([title])=>doc.name.includes(title))?.[1];
     if (from) {
       const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });

@@ -93,7 +93,11 @@ function estimateVoice(voice: Beat[], measure: Measure): Beat[] {
       while (remaining >= size) {
         output.push({ ...beat, sourceBeat, offset, denominator: 64 / size, duration: size / 16,
           dots: 0, dotted: false, tuplet: undefined,
-          notes: beat.notes.map(note => ({ ...note, tie: Boolean(note.tie || output.length) })) });
+          notes: beat.notes.map(note => ({ ...note, tie: Boolean(note.tie || output.length),
+            // Only the attack slides in. A shift or fall leaves the final tied piece.
+            slideIn: output.length ? undefined : note.slideIn,
+            slide: remaining === size ? note.slide : undefined,
+            slideDown: remaining === size ? note.slideDown : undefined })) });
         remaining -= size; offset += size / 16;
       }
     }

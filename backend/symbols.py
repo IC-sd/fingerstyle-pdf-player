@@ -42,8 +42,8 @@ def classify(mask, codes):
     return ordered[0], best[ordered[0]], best[ordered[0]]-best[ordered[1]] if len(ordered)>1 else 1
 
 
-def outlined_quarter_rests(page, staff, drawings):
-    """Read independent filled quarter-rest outlines without staff-line cuts.
+def outlined_rests(page, staff, drawings):
+    """Read independent filled quarter- and eighth-rest outlines without staff-line cuts.
 
     PDF-to-GP5's rest-size limits narrow the candidates. The complete outline
     must also match the music glyph at two sizes; spacing or a short bar never
@@ -55,7 +55,7 @@ def outlined_quarter_rests(page, staff, drawings):
         box = drawing['rect']
         if (drawing.get('fill') is None or drawing.get('type') not in ('f', 'fs')
                 or not gap*.5 <= box.width <= gap*.82
-                or not gap*1.7 <= box.height <= gap*2.3
+                or not gap*1.02 <= box.height <= gap*2.3
                 or not staff['left']+gap*2 < box.x0 < box.x1 < staff['right']
                 or abs((box.y0+box.y1-rows[0]-rows[-1])/2) > gap*1.2
                 or not drawing['items'] or any(item[0] not in ('l', 'c') for item in drawing['items'])):
@@ -63,6 +63,8 @@ def outlined_quarter_rests(page, staff, drawings):
         key = tuple(round(v/gap, 2) for v in box)
         if key in seen: continue
         seen.add(key)
+        eighth = box.height < 1.32*gap
+        if not eighth and box.height < 1.7*gap: continue
         matches = []
         # Isolate the actual path. Removing staff lines from a page render
         # also erases the thin lower hook, making a real rest unrecognizable.
@@ -80,11 +82,16 @@ def outlined_quarter_rests(page, staff, drawings):
                                         colorspace=fitz.csGRAY, alpha=False)
                 ink = (np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width) < 175).astype(np.uint8)
                 code, score, margin = classify(ink, tuple(range(0xE4E5, 0xE4EB)))
-                matches.append(code == 0xE4E5 and score >= .72 and margin >= .10)
+                matches.append(code == 0xE4E6 and score >= .80 and margin >= .16 if eighth else
+                               code == 0xE4E5 and score >= .72 and margin >= .10)
         if all(matches):
             result.append({'string': 0, 'fret': None, 'bbox': list(box), 'x': (box.x0+box.x1)/2,
-                           'rest': 4, 'outline': True})
+                           'rest': 8 if eighth else 4, 'outline': True})
     return result
+
+def outlined_quarter_rests(page, staff, drawings):
+    return [t for t in outlined_rests(page, staff, drawings) if t['rest'] == 4]
+
 
 def dot_count(ink, x, y0, y1, gap, right=1.2):
     a,b = max(0,round(x+gap*.12)), min(ink.shape[1],round(x+gap*right))
@@ -117,6 +124,9 @@ def rest_events(ink, rows, gap, left, right):
         cx=left+x+w/2; cy=top+y+h/2
         if not rows[0]-gap*.7 < cy < rows[-1]+gap*1.4: continue
         dots=dot_count(ink,left+x+w*.8,cy-gap*.65,cy+gap*.65,gap)
+        if code==0xE4E5 and not dots and score>.83:
+            # The quarter-rest dot sits in the space above its centre.
+            dots=dot_count(ink,cx,cy-gap*.86,cy-gap*.20,gap,right=1.02)
         denominator=4*2**(code-0xE4E5)
         events.append({'x':cx,'y':cy,'denominator':denominator,'dots':dots,'dotted':dots>0,'duration':4/denominator*(2-2.0**(-dots)),'notes':[],'rest':True,'score':score})
     return events

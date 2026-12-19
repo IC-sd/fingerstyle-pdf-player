@@ -1,4 +1,6 @@
 """Small printed TAB symbols. All distances are relative to the string gap."""
+import re
+
 import cv2
 import numpy as np
 
@@ -63,7 +65,11 @@ def centered_digit(ink, row, x, gap, read_glyph, radius=.28):
 def circled_chord(ink, rows, gap, group, read_glyph):
     """Whole-note ellipse can touch the digits at both ends of a chord."""
     x = float(np.median([n['x'] for n in group]))
-    if (len(group) < 3 or any(abs(n['x']-x) > .16*gap or len(n['raw']) != 1
+    # A tight oval around open-string artificial harmonics can look like
+    # an extra 1 or 7 before each printed touch point.
+    harmonic = len(group)>=2 and all(re.fullmatch(r'0[17]<\d{1,2}>',n.get('raw',''))
+                                    and n.get('harmonic',{}).get('type')=='artificial' for n in group)
+    if not harmonic and (len(group) < 2 or any(abs(n['x']-x) > .16*gap or len(n['raw']) != 1
                              or n.get('dead') or n.get('harmonic') for n in group)):
         return None
     notes = {}
@@ -71,18 +77,26 @@ def circled_chord(ink, rows, gap, group, read_glyph):
         digit = centered_digit(ink, row, x, gap, read_glyph)
         if digit:
             notes[string] = dict(digit[0], string=string)
-    if (not all(n['string'] in notes for n in group) or max(notes)-min(notes)+1 != len(notes)
+    if harmonic:
+        if set(notes)!={n['string'] for n in group} or any(n['fret'] for n in notes.values()):
+            return None
+        for original in group:
+            touch = int(original['raw'].split('<')[1][:-1])
+            if not 3 <= touch <= 24:
+                return None
+            notes[original['string']].update(raw=f'0<{touch}>', harmonic=dict(type='artificial',touch=touch))
+    elif (len(notes)<3 or not all(n['string'] in notes for n in group) or max(notes)-min(notes)+1 > len(notes)+1
             or any(n['fret'] != notes[n['string']]['fret'] and n['string'] not in (min(notes),max(notes))
                    for n in group)):
         return None
     top, bottom = rows[min(notes)-1], rows[max(notes)-1]
     angles = np.arange(80)*np.pi/40
-    xs = np.rint(x+.80*gap*np.cos(angles)).astype(int)
-    ys = np.rint((top+bottom)/2+gap*len(notes)*.5*np.sin(angles)).astype(int)
+    xs = np.rint(x+(.57 if harmonic else .80)*gap*np.cos(angles)).astype(int)
+    ys = np.rint((top+bottom)/2+(bottom-top+gap)*.5*np.sin(angles)).astype(int)
     if xs.min() < 2 or ys.min() < 2 or xs.max()+2 >= ink.shape[1] or ys.max()+2 >= ink.shape[0]:
         return None
     hits = np.logical_or.reduce([ink[ys+j,xs+i] for i in (-1,0,1) for j in (-1,0,1)])
-    if hits.reshape(4,-1).mean(axis=1).min() < .85:
+    if hits.reshape(4,-1).mean(axis=1).min() < (.95 if harmonic or len(group)==2 or max(notes)-min(notes)+1!=len(notes) else .85):
         return None
     group[:] = notes.values()
     result = dict(denominator=1, duration=4, dotted=False)
@@ -196,6 +210,87 @@ def read_right_hand(ink, rows, gap, left, right, events):
             event['percussion'] = kind
 
 
+def _parallel_slash(ink, row, gap, start, end, change):
+    # A thin horizontal string can hide the slope when scanning columns.
+    # Read the two halves by row, excluding the string itself. Accept this
+    # fallback only for matching slashes on more than one string.
+    if not 1.65*gap < end-start < 2.75*gap:
+        return False
+    cut = ink[round(row-.44*gap):round(row+.44*gap),round(start+.43*gap):round(end-.43*gap)]
+    counts = cut.sum(axis=1)
+    keep = (counts>0) & (counts<.57*gap)
+    y = np.flatnonzero(keep)
+    if len(y)<max(5,.34*gap) or not .35*gap < y[-1]-y[0] < .68*gap:
+        return False
+    x = (cut[keep] @ np.arange(cut.shape[1])) / counts[keep]
+    return (abs(y.mean()-len(cut)/2)<.10*gap and abs(x.mean()-cut.shape[1]/2)<.12*gap
+            and abs(x[-1]-x[0])>.38*gap and (x[0]-x[-1])*change>0
+            and abs(np.corrcoef(y,x)[0,1])>.97)
+
+
+def _slide_in(ink, row, x, gap):
+    """Unnumbered rising slash ending just to the left of a fret."""
+    cut = ink[round(row-.37*gap):round(row+.38*gap),max(0,round(x-1.50*gap)):round(x-.42*gap)]
+    if cut.shape[1] < gap:
+        return False
+    counts = cut.sum(axis=1)
+    keep = (counts>0) & (counts<.35*gap)
+    if keep.mean()<.72:
+        return False
+    y = np.flatnonzero(keep)
+    centers = cut[keep] @ np.arange(cut.shape[1]) / counts[keep]
+    return (centers[0]-centers[-1] > .46*gap and
+            np.mean(np.abs(centers + y - gap*.87)) < .12*gap)
+
+
+def _ornaments(ink, rows, gap, events, marks, letters):
+    from continuations import compact_arc
+    for a,b,c in zip(events,events[1:],events[2:]):
+        if a['duration'] or b['duration'] or any(len(e['notes'])!=1 for e in (a,b,c)):
+            continue
+        first,mid,last = (e['notes'][0] for e in (a,b,c))
+        s = first['string']
+        if (not all(t['string']==s and t.get('raw','').isdigit() for t in (mid,last))
+                or not first.get('raw','').isdigit() or first['fret']!=last['fret'] or first['fret']==mid['fret']
+                or max(t['bbox'][3]-t['bbox'][1] for t in (first,mid)) > gap*.78
+                or not .8*gap < b['x']-a['x'] < 1.55*gap or not .8*gap < c['x']-b['x'] < 1.55*gap
+                or not compact_arc(ink,first,c['x'],rows[s-1],gap,False)):
+            continue
+        if c['duration']:
+            # H and P must each be printed above the matching interval.
+            if not (first['fret']<mid['fret'] and any(a['x']<x<b['x'] and code=='H' for x,code,_ in marks)
+                    and any(b['x']<x<c['x'] and code=='P' for x,code,_ in marks)):
+                continue
+            a['hammerToNext'] = b['hammerToNext'] = True
+            small = (a,b)
+        else:
+            # The small italic "sl." comprises a short s, taller l and
+            # period, above the middle of the arch. Require a main attack.
+            target = next((e for e in events if e['x']>c['x']),None)
+            if (not target or not target['duration'] or not .75*gap < target['x']-c['x'] < 1.6*gap
+                    or not any(t['string']==s and not t.get('dead') for t in target['notes'])
+                    or last['bbox'][3]-last['bbox'][1] > .78*gap):
+                continue
+            glyphs = [((x-b['x'])/gap, y,w/gap,h/gap) for x,y,w,h in letters if abs(x-b['x']) < .55*gap]
+            if not (any(-.28<x<0 and .7<y<1.18 and .32<h<.52 for x,y,w,h in glyphs)
+                    and any(.06<x<.34 and .78<y<1.25 and .53<h<.79 for x,y,w,h in glyphs)
+                    and any(.26<x<.55 and .54<y<.97 and h<.18 and w<.18 for x,y,w,h in glyphs)):
+                continue
+            # At small sizes an open 6 can resemble 8. Inspect the
+            # upper-right gap in the original ink, above its closed bowl.
+            if mid['fret']==8:
+                row, x = rows[s-1], mid['x']
+                digit = ink[round(row-.36*gap):round(row+.36*gap),round(x-.28*gap):round(x+.28*gap)]
+                edge = digit[:,round(digit.shape[1]*.62):].any(axis=1)
+                if (len(edge)>=10 and not edge[round(len(edge)*.30):round(len(edge)*.39)].all()
+                        and edge[:round(len(edge)*.28)].any() and edge[round(len(edge)*.46):].mean()>.68):
+                    mid.update(raw='6',fret=6)
+            first['slide'] = mid['slide'] = True
+            small = (a,b,c)
+        for beat in small:
+            beat.update(grace=True,denominator=16,dotted=False)
+
+
 def read_techniques(ink, rows, gap, left, right, events, read_glyph):
     """Require a printed symbol and compatible neighbouring notes."""
     from stem_frets import diagonal
@@ -233,9 +328,31 @@ def read_techniques(ink, rows, gap, left, right, events, read_glyph):
                         event['notes'].append(dict(digit, string=s))
         elif code in ('H','P') and (.78 < y < 1.3 or 1.77 < y < 2.25) and h < .82*gap:
             marks.append((x,code,y))
+    if events[0]['duration'] and len(events[0]['notes']) >= 2:
+        slides = [n for n in events[0]['notes'] if n['fret'] and not n.get('tie') and
+                  _slide_in(ink,rows[n['string']-1],n['x'],gap)]
+        if len(slides)>=2 or (len(slides)==1 and slides[0]['string']==1):
+            for n in slides:
+                n['slideIn'] = True
+    # Mirroring a pair of falling, open-ended slides gives the same glyph
+    # as an entry from below. Exclude slides with written destinations.
+    for event,target in zip(events,events[1:]):
+        if (not event['duration'] or len(event['notes']) < 2
+                or target['x']-event['x'] < 2.35*gap):
+            continue
+        falling = [n for n in event['notes'] if n['fret'] and not n.get('slide')
+                   and not any(t['string']==n['string'] for t in target['notes'])
+                   and _slide_in(ink[:,::-1],rows[n['string']-1],ink.shape[1]-n['x'],gap)]
+        if len(falling)>=2:
+            for note in falling:
+                note['slideDown'] = True
+    if any(not b['duration'] for b in events):
+        letters = [(left+a+w/2,(rows[0]-top-b-h/2)/gap,w,h) for a,b,w,h,_ in stats[1:] if w<gap*.4]
+        _ornaments(ink,rows,gap,events,marks,letters)
     for e,f in zip(events, events[1:]):
         if not .76*gap < f['x']-e['x'] < 6.3*gap:
             continue
+        parallel = []
         for n in e['notes']:
             dest = next((d for d in f['notes'] if d['string']==n['string']), None)
             # A dashed AH extension over a repeated bracketed chord
@@ -253,10 +370,32 @@ def read_techniques(ink, rows, gap, left, right, events, read_glyph):
             if (not n.get('slide') and len(n['raw']) == len(dest['raw']) == 1
                     and diagonal(ink,n['x']+.54*gap,dest['x']-.54*gap,rows[n['string']-1],gap)*change > 0):
                 n['slide'] = True
+            if (len(e['notes'])>=2 and len(f['notes'])>=2 and n['raw'].isdigit() and dest['raw'].isdigit()
+                    and len(n['raw'])==len(dest['raw'])==1
+                    and _parallel_slash(ink,rows[n['string']-1],gap,n['x'],dest['x'],change)):
+                parallel.append((n,change))
             if not n.get('slide') and any(e['x'] < x < f['x'] and abs(x-(e['x']+f['x'])/2) < .38*gap
                                           and code == ('H' if change > 0 else 'P') and (y < 1.3 or n['string']==1)
                                           for x,code,y in marks):
                 e['hammerToNext'] = True
+        for note,change in parallel:
+            if any(other['string']!=note['string'] and shift*change>0 for other,shift in parallel):
+                note['slide'] = True
+        # A vertical connector between two sliding frets can resemble
+        # a 1. It has neither a digit head nor a foot outside its shaft.
+        paired = {n['string'] for n in e['notes'] if n.get('slide')}
+        for n in e['notes'][:]:
+            s = n['string']
+            if n.get('raw')!='1' or not {s-1,s+1} <= paired:
+                continue
+            a,b,c,d = n['bbox']
+            if c-a > .24*gap or d-b < .7*gap:
+                continue
+            cut = ink[b:d,a:c]
+            widths = cut.sum(axis=1)
+            if (widths[:len(cut)//3].max() <= .13*gap and widths[-len(cut)//3:].max() <= .13*gap
+                    and cut.mean(axis=0).max()>.9):
+                e['notes'].remove(n)
 
 
 def short_ending(page, measures, cache):

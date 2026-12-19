@@ -1,5 +1,6 @@
 """Independent render sizes expose OCR disagreements; agreement never confirms a score."""
 from collections import Counter
+from copy import deepcopy
 import json
 
 from recognition_evidence import measure_evidence
@@ -130,6 +131,30 @@ def recover_graces(result, variants):
         result['issues'] = [s for s in result['issues'] if '符干/符梁不清晰' not in s]
 
 
+def recover_clipped_harmonics(result, variants):
+    # A missing closing angle can discard a harmonic above a perfectly
+    # timed bass. Restore the individual note only, keeping all other
+    # voices, durations and disagreement warnings on the original read.
+    if not result.get('staffGeometry') or result.get('voices'):
+        return
+    rows = result['staffGeometry']['lines']
+    gap = (rows[-1]-rows[0])/5
+    for item in result.get('unresolved', []):
+        raw, string = item.get('raw',''), item.get('string')
+        if not string or '<' not in raw or not raw.partition('<')[2].isdigit():
+            continue
+        for beat in result['beats']:
+            if (not beat['notes'] or not beat['duration'] or any(n['string']==string for n in beat['notes'])
+                    or abs(item['bbox'][0]-beat['x'])>.5*gap):
+                continue
+            candidate = next((n for other in variants if other is not result and not other.get('voices')
+                              for b in other['beats'] if abs(b['x']-beat['x'])<.25*gap and b['duration']==beat['duration']
+                              for n in b['notes'] if n['string']==string and n.get('harmonic') and n.get('raw')==raw+'>'
+                              and abs(n['bbox'][0]-item['bbox'][0])<.2*gap),None)
+            if candidate:
+                beat['notes'].append(deepcopy(candidate))
+
+
 def reconcile(variants, scales, preserve_primary=False):
     signatures = [profile(m, annotations=False) for m in variants]
     counts = Counter(signatures)
@@ -146,6 +171,8 @@ def reconcile(variants, scales, preserve_primary=False):
         recover_graces(result, variants)
     alternatives = list(dict.fromkeys(summary(m) for m in variants))
     agreement = len({profile(m) for m in variants}) == 1
+    if not preserve_primary and not agreement:
+        recover_clipped_harmonics(result, variants)
     result['scaleCheck'] = {'scales': [round(s, 4) for s in scales], 'selectedScale': round(scales[chosen], 4),
                             'agreement': agreement, 'alternatives': alternatives}
     if not agreement:

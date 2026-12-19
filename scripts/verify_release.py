@@ -46,7 +46,7 @@ if args.recognition_update or (read(ROOT / 'package.json')['version'] == '0.1.0-
     runpy.run_path(str(ROOT / 'scripts/verify_recognition_release.py'), run_name='__main__')
     raise SystemExit(0)
 version = read(ROOT / 'package.json')['version']
-fingerstyle_rhythm = version in ('0.1.0-demo.6', '0.1.0-demo.7', '0.1.0-demo.8', '0.1.0-demo.9', '0.1.0-demo.10', '0.1.0-demo.11') and not any(selected_modes)
+fingerstyle_rhythm = version in ('0.1.0-demo.6', '0.1.0-demo.7', '0.1.0-demo.8', '0.1.0-demo.9', '0.1.0-demo.10', '0.1.0-demo.11', '0.1.0-demo.12') and not any(selected_modes)
 if sum((args.storage_only, args.playback_corpus, args.ui_only, args.playback_details)) > 1:
     parser.error('Choose only one verification mode')
 if '-demo.' in version and not fingerstyle_rhythm and not any((args.storage_only, args.playback_corpus, args.ui_only, args.playback_details)):
@@ -75,7 +75,8 @@ for source in frozen_files:
     assert digest(source) == digest(APP / 'backend/recognizer' / source.relative_to(ROOT / '.cache/frozen/recognizer'))
 
 if fingerstyle_rhythm:
-    percussion = version.endswith('demo.11')
+    engraving = version.endswith('demo.12')
+    percussion = engraving or version.endswith('demo.11')
     techniques = percussion or version.endswith('demo.10')
     joint = techniques or version.endswith('demo.9')
     expanded = joint or version.endswith('demo.8')
@@ -83,8 +84,19 @@ if fingerstyle_rhythm:
     report = read(OUT / folder / 'desktop.json')
     assert report['version'] == version and report['workerSha256'] == worker['workerSha256']
     assert report['frontendSha256'] == digest(APP / 'dist/index.html')
-    assert len({f['sha256'] for f in report['files']}) == (12 if techniques else 11 if joint else 9 if expanded else 5)
+    assert len({f['sha256'] for f in report['files']}) == (14 if engraving else 12 if techniques else 11 if joint else 9 if expanded else 5)
     if techniques:
+        if engraving:
+            farewell = report['farewell']
+            assert farewell['tripletTicks'] == [1920,2560,3200] and farewell['harmonicKey'] == 72
+            assert farewell['arpeggio'] == [[0,38],[60,57],[120,62]]
+            assert 0 < farewell['bassEnd'] < 480 and farewell['melodyEnd'] > 960
+            assert report['fractures']['ornaments'] == [21,23,61,63]
+            assert report['fractures']['slideBars'] == [20,22,60,62]
+            assert min(report['fractures']['falls']) > 2 and report['fractures']['drumOnlyTick'] == 720
+            for name, count, start in [('诀别书',71,48), ('Fractures',88,21)]:
+                row = next(f for f in report['files'] if name in f['name'])
+                assert not row['estimated'] and row['measures'] == count and row['techniqueRange'] == [start,start+1]
         if percussion:
             assert len(report['quiet']['drums']) == 9 and report['quiet']['tiedSlideEvents'] > 2
             assert report['quiet']['simultaneousHits'] == 5
@@ -130,7 +142,7 @@ if fingerstyle_rhythm:
             assert all(r['midiAttacks'] and not r['error'] and not r['missing'] for r in extra)
             if techniques:
                 assert not next(r for r in extra if 'Insomnia' in r['name'])['estimated']
-            assert scores['summary']['estimated'] < (109 if percussion else 159 if techniques else 279)
+            assert scores['summary']['estimated'] < (63 if engraving else 109 if percussion else 159 if techniques else 279)
             assert all(not r['newGaps'] for r in scores['files'] if 'newGaps' in r)
         assert scores['summary']['wholeSongMidi'] == len(ids)
         assert all(r['midiAttacks'] and not r['error'] and not r['headerDifferences'] for r in scores['files'])

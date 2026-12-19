@@ -63,6 +63,25 @@ test('estimated sustain splits do not repeat a stroke or body tap',()=>{
   assert.deepEqual(parts.map(b=>b.hammerToNext),parts.map((_,i)=>i===parts.length-1));
 });
 
+test('an estimated tie has one slide entry and one exit without a repeated bend',()=>{
+  for (const exit of ['slide', 'slideDown'] as const) {
+    const {d,m}=fixture();
+    Object.assign(m.beats[0].notes[0],{slideIn:true, [exit]:true});
+    m.beats[1].notes[0].fret=6;
+    const a=prepareAudition(d,[m]);
+    assert.ok(a.document);
+    const parts=a.measures[0].beats.filter(b=>b.sourceBeat===0);
+    assert.ok(parts.length>1);
+    assert.deepEqual(parts.map(b=>!!b.notes[0].slideIn),parts.map((_,i)=>i===0));
+    assert.deepEqual(parts.map(b=>!!b.notes[0][exit]),parts.map((_,i)=>i===parts.length-1));
+    const file=buildGuitarMidi(buildScore(a.document,a.measures));
+    const bends=file.events.filter((e):e is midi.NoteBendEvent=>e instanceof midi.NoteBendEvent);
+    assert.ok(bends.some(e=>e.tick<240 && e.value<0x80000000));
+    assert.ok(bends.some(e=>e.tick>960 && (exit==='slide' ? e.value>0x80000000 : e.value<0x80000000)));
+    assert.deepEqual(file.events.filter(e=>e instanceof midi.NoteOnEvent).map(e=>e.tick),[0,1440,2880]);
+  }
+});
+
 test('complete inferred timing is retained and does not get labeled as estimated',()=>{
   const {d,m}=fixture();m.beats.push({...m.beats[2],offset:3});
   const a=prepareAudition(d,[m]);

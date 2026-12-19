@@ -174,7 +174,7 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
           next?.notes.some(d => d.string === n.string && d.fret !== n.fret && !d.dead && !d.tie));
         note.isLetRing = Boolean(source.letRing || document.letRing);
         note.isDead = Boolean(n.dead);
-        note.isPalmMute = Boolean(source.palmMute);
+        note.isPalmMute = Boolean(source.palmMute || n.palmMute);
         // A selected passage, repeat jump or new capo cannot sustain the
         // unplayed previous bar. Re-attack the written note at that boundary.
         if (n.tie && !n.dead) {
@@ -186,7 +186,9 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
           note.isTieDestination = Boolean(previous?.notes.some(p => !p.dead && p.string === n.string
             && p.fret === n.fret && p.harmonic?.type === n.harmonic?.type && p.harmonic?.touch === n.harmonic?.touch));
         }
+        if (n.slideIn) note.slideInType = model.SlideInType.IntoFromBelow;
         if (n.slide) note.slideOutType = model.SlideOutType.Shift;
+        else if (n.slideDown) note.slideOutType = model.SlideOutType.OutDown;
         if (n.harmonic) {
           note.harmonicType = { natural: model.HarmonicType.Natural, artificial: model.HarmonicType.Artificial, tap: model.HarmonicType.Tap }[n.harmonic.type];
           note.harmonicValue = n.harmonic.touch;

@@ -627,10 +627,22 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
             # The lower flag of a sixteenth rest can look like a 7.
             # Only the full rest glyph can remove an unstemmed fragment.
             groups = [group for group in groups if not (
-                len(group)==1 and group[0]['string']==4 and group[0]['raw']=='7'
+                {(t['string'],t['raw']) for t in group} in ({(4,'7')}, {(3,'4'),(4,'7')})
                 and any(r['denominator']==16 and r['score']>.79 and abs(r['x']-group[0]['x']) < .3*gap
                         and abs(r['y']-(rows[2]+rows[3])/2)<.22*gap for r in events)
                 and not rhythm_at(ink,group[0]['x'],rows,gap))]
+            # A dotted quarter rest's central stroke can be split out as
+            # a 1. A separate stem below the staff rules this repair out.
+            def rest_fragment(group):
+                if len(group)!=1 or group[0]['string']!=3 or group[0]['raw']!='1':
+                    return False
+                x = group[0]['x']
+                if not any(r['denominator']==4 and r['dotted'] and r['score']>.85
+                           and abs(r['x']-x)<.18*gap for r in events):
+                    return False
+                lane = ink[round(rows[-1]+.75*gap):round(rows[-1]+2.3*gap),round(x-.18*gap):round(x+.18*gap)]
+                return lane.size and lane.mean(axis=0).max()<.25
+            groups = [g for g in groups if not rest_fragment(g)]
             normal_height = float(np.median([n['bbox'][3] - n['bbox'][1] for n in tokens])) if tokens else 0
             for group_index, group in enumerate(groups):
                 x = sum(n['x'] for n in group) / len(group)
@@ -674,6 +686,8 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
                 if rest:
                     events.append(rest)
             read_techniques(ink, rows, gap, left, right, events, read_glyph)
+            if all(e['duration'] or e.get('grace') for e in events):
+                issues = [s for s in issues if '符干/符梁不清晰' not in s]
             event_voices = [events]
         voices=[]
         for events in event_voices:

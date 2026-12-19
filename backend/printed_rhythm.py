@@ -52,8 +52,8 @@ def vector_rings(page, geometry, cache):
         box=drawing['rect'];items=drawing['items']
         if not (geometry['left'] < box.x0 < box.x1 < geometry['right']
                 and lines[0]-gap*2 < box.y0 < box.y1 < lines[-1]+gap*2
-                and gap*1.2 < box.width < gap*3
-                and gap*1.4 < box.height < gap*8):continue
+                and gap*1.05 < box.width < gap*3
+                and gap*1.05 < box.height < gap*8):continue
         if any(abs(item[-1].x-items[(i+1)%4][1].x)>gap*.05
                or abs(item[-1].y-items[(i+1)%4][1].y)>gap*.05 for i,item in enumerate(items)):continue
         cx,cy=(box.x0+box.x1)/2,(box.y0+box.y1)/2
@@ -83,7 +83,7 @@ def lookup(marks, x, gap, rest=False):
 
 
 def bracketed_triplets(beats, spans, drawings, bottom, gap):
-    """Match a printed 3 and both bracket ends to exactly three equal beats."""
+    """Match a 3 and both bracket ends to three equal units, possibly grouped."""
     labels = [((s['bbox'][0] + s['bbox'][2])/2, (s['bbox'][1] + s['bbox'][3])/2)
               for s in spans if s['text'].strip() in ('3', '\ue883')]
     if not labels:
@@ -97,6 +97,16 @@ def bracketed_triplets(beats, spans, drawings, bottom, gap):
             if (abs(a.x-z.x) < gap*.08 and .25*gap < abs(a.y-z.y) < .85*gap
                     and 2.6*gap < max(a.y,z.y)-bottom < 4.8*gap):
                 ends.append((a.x, max(a.y,z.y)))
+    # A long and a short note can fill three sixteenth-note units.
+    for a,b in zip(beats,beats[1:]):
+        if ({a['duration'],b['duration']} != {.25,.5}
+                or any(t.get('tuplet') or t.get('grace') or t.get('dotted') for t in (a,b))):
+            continue
+        if any(abs(x-(a['x']+b['x'])/2) < gap*.2
+               and all(any(abs(ex-t['x']) < gap*.22 and abs(ey-y) < gap*.48
+                           for ex,ey in ends) for t in (a,b)) for x,y in labels):
+            for beat in (a,b):
+                beat.update(tuplet=[3,2],duration=beat['duration']*2/3)
     for first, middle, last in zip(beats, beats[1:], beats[2:]):
         group = (first, middle, last)
         if (not all(b['duration'] > 0 and not b.get('tuplet') and not b.get('grace') for b in group)
@@ -127,7 +137,7 @@ def vector_continuations(page, measure, voice, marks, scale, gap, cache):
     if 'tie-curves' not in cache:
         cache['tie-curves']=[item for drawing in page.get_drawings() for item in drawing['items'] if item[0]=='c']
     pdf_gap=gap/scale;rows=measure['staffGeometry']['lines'];output=[]
-    for mark in marks:
+    for mark in sorted(marks,key=lambda m:m.x):
         x=float(mark.x/scale)
         if mark.is_rest or not mark_value(mark) or not measure['bbox'][0]<x<measure['bbox'][2]:continue
         if any(abs(b['x']-x)<pdf_gap*.65 for b in voice):continue
@@ -226,6 +236,11 @@ def proposals(page, measure, cache, prefer_beams=False):
                         value,_=rhythm_for(a.x,staff,drawings,spans)
                         if tied_half_stub(a,z,geometry['lines'],curves):
                             value={'duration':2,'denominator':2,'dotted':False,'tiedHalfStub':True}
+                        elif (item[0]=='l' and abs(a.x-z.x)<.03*staff['gap']
+                              and 1.38 < (min(a.y,z.y)-geometry['lines'][-1])/staff['gap'] < 1.65
+                              and 2.3 < (max(a.y,z.y)-geometry['lines'][-1])/staff['gap'] < 2.6
+                              and any(abs(r.xc-a.x) < staff['gap']*.2 for r in vector_rings(page,geometry,cache))):
+                            value={'duration':2,'denominator':2,'dotted':False,'ringStub':True}
                         elif (item[0]=='re' and 1.5 < (min(a.y,z.y)-geometry['lines'][-1])/staff['gap'] < 1.8
                               and 2.3 < (max(a.y,z.y)-geometry['lines'][-1])/staff['gap'] < 2.6):
                             value={'duration':2,'denominator':2,'dotted':False}
@@ -233,7 +248,7 @@ def proposals(page, measure, cache, prefer_beams=False):
                 cache[vector_key]=values
             marks=list(marks)
             for x,value in cache[vector_key]:
-                if value.get('tiedHalfStub') or (prefer_beams and value['denominator'] >= 8):
+                if value.get('tiedHalfStub') or value.get('ringStub') or (prefer_beams and value['denominator'] >= 8):
                     # Exact geometry resolves a short stub that raster's
                     # hanging-stem classifier can discard or call a quarter.
                     marks=[m for m in marks if abs(m.x-x*scale)>=gap*.65]
