@@ -2,6 +2,7 @@
 import cv2
 import numpy as np
 from symbols import dot_count, rest_events
+from joint_rhythm import center, muted_heads, tied_groups
 
 
 def standard_staff(ink, tab_rows, tab_gap, left, right):
@@ -26,7 +27,7 @@ def standard_staff(ink, tab_rows, tab_gap, left, right):
 
 
 def head_events(ink, rows, gap, left, right):
-    top=max(0, round(rows[0]-gap*3)); bottom=min(ink.shape[0], round(rows[-1]+gap*3))
+    top=max(0, round(rows[0]-gap*4)); bottom=min(ink.shape[0], round(rows[-1]+gap*3.5))
     cut=ink[top:bottom,left:right]
     # Solid heads survive erosion; thin staff lines, beams and stems do not.
     heads=cv2.morphologyEx(cut,cv2.MORPH_OPEN,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(max(3,round(gap*.65)),max(3,round(gap*.45)))))
@@ -64,10 +65,11 @@ def head_events(ink, rows, gap, left, right):
                 else: bands[-1].append(yy)
         # A thin staff line passing through a free flag is not a second beam.
         beams=sum(1 for band in bands if len(band) >= gap*.24
-                  or min(abs(np.mean(band)-row) for row in rows) > .18*gap)
+                  or (abs(np.mean(band)-end) < gap*.65 and
+                      min(abs(np.mean(band)-row) for row in rows) > .18*gap))
         # A free eighth flag curves away from the stem and has no long beam.
         flag=ink[a:b,min(ink.shape[1],sx+2):min(ink.shape[1],round(sx+gap*1.1))]
-        if beams==0 and flag.size and flag.sum()>gap*gap*.35: beams=1
+        if beams==0 and flag.size and flag.sum()>gap*gap*.35 and np.any(flag[:,:max(1,round(gap*.35))],axis=1).mean()>.35: beams=1
         if beams>4: continue
         dots=dot_count(ink,x+w/2,y-gap*.65,y+gap*.65,gap)
         denominator=4*2**beams
@@ -75,14 +77,14 @@ def head_events(ink, rows, gap, left, right):
     return result
 
 
-def align_events(heads, rests, groups, gap):
+def align_events(heads, rests, groups, gap, tolerance=1.2):
     """Split explicit opposite stems only when heads map one-to-one to TAB."""
     events=list(rests)
     issues=[]
     mappings=[]
     for group in groups:
         x=sum(n['x'] for n in group)/len(group)
-        aligned=[h for h in heads if abs(h['x']-x)<gap*1.2]
+        aligned=[h for h in heads if abs(h['x']-x)<gap*tolerance]
         mappings.append((x,group,aligned))
     split=any(len(group)==len(heads)>1 and len({h['direction'] for h in heads})==2 and len({(h['denominator'],h['dots']) for h in heads})>1 for _,group,heads in mappings)
     if split:
@@ -118,6 +120,17 @@ def align_events(heads, rests, groups, gap):
     return [sorted(events,key=lambda e:e['x'])],issues
 
 
-def joint_events(ink, standard, groups, left, right):
+def joint_events(ink, standard, groups, left, right, unresolved=()):
     rows,gap=standard
-    return align_events(head_events(ink,rows,gap,left,right),rest_events(ink,rows,gap,left,right),groups,gap)
+    heads = head_events(ink, rows, gap, left, right)
+    rests = rest_events(ink, rows, gap, left, right)
+    # Preserve genuine independent voices. Accidentals to the left of a
+    # chord can resemble a quarter rest or an extra head at this resolution.
+    voices, issues = align_events(heads, rests, groups, gap, .6)
+    if len(voices) > 1:
+        return voices, issues
+    rests = [r for r in rests if r['denominator'] != 4 or not any(
+        .55*gap < center(g)-r['x'] < 1.85*gap for g in groups)]
+    groups = tied_groups(ink, heads, groups, rests, gap, unresolved)
+    heads.extend(muted_heads(ink, rows, gap, groups, heads, left, right))
+    return align_events(heads, rests, groups, gap, .6)

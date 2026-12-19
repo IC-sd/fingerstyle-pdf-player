@@ -162,8 +162,15 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
         note.isPalmMute = Boolean(source.palmMute);
         // A selected passage, repeat jump or new capo cannot sustain the
         // unplayed previous bar. Re-attack the written note at that boundary.
-        const connected = index > 0 && measures[index - 1].index + 1 === measure.index && capos[index - 1] === capos[index];
-        note.isTieDestination = Boolean(n.tie && (beatIndex > 0 || connected));
+        if (n.tie && !n.dead) {
+          const connected = index > 0 && measures[index - 1].index + 1 === measure.index && capos[index - 1] === capos[index];
+          const previous = beatIndex > 0 ? sources[beatIndex - 1]
+            : connected ? measureVoices(measures[index - 1])[voiceIndex]?.at(-1) : undefined;
+          // A stale link after OCR or a fret edit must not let alphaTab
+          // replace the written pitch with the last note on this string.
+          note.isTieDestination = Boolean(previous?.notes.some(p => !p.dead && p.string === n.string
+            && p.fret === n.fret && p.harmonic?.type === n.harmonic?.type && p.harmonic?.touch === n.harmonic?.touch));
+        }
         if (n.slide) note.slideOutType = model.SlideOutType.Shift;
         if (n.harmonic) {
           note.harmonicType = { natural: model.HarmonicType.Natural, artificial: model.HarmonicType.Artificial, tap: model.HarmonicType.Tap }[n.harmonic.type];

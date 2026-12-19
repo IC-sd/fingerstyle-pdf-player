@@ -37,12 +37,64 @@ def outer_arc(ink, previous, x, row, gap, below=False):
     return None
 
 
+def compact_arc(ink, previous, x, row, gap, below):
+    """A short GP tie may cross the neighbouring string or end before the stem."""
+    origin = (previous['bbox'][0] + previous['bbox'][2]) / 2
+    distance = x - origin
+    if not gap*1.05 < distance < gap*3.5:
+        return None
+    left, right = round(origin), round(x)+1
+    start, end = (.08, .65) if below else (.52, 1.4)
+    ys = np.rint(row + (1 if below else -1)*np.arange(round(gap*start),round(gap*end))).astype(int)
+    if len(ys)<5 or ys.min()<0 or ys.max()>=ink.shape[0] or left<0 or right>ink.shape[1]:
+        return None
+    band = ink[ys,left:right].copy()
+    if below:
+        # A bass-string tie can join the two downstems at its tips. Remove
+        # only the vertical ink there, leaving both sides of the arch.
+        vertical = band.mean(axis=0) > .57
+        edge = np.minimum(np.arange(right-left), np.arange(right-left)[::-1])
+        band[:,vertical & (edge < .22*gap)] = 0
+    # Exclude the long straight string, retaining the two tips and crown.
+    band[band.mean(axis=1) > .88] = 0
+    active = np.flatnonzero(band.any(axis=0))
+    if not len(active):
+        return None
+    for part in np.split(active,np.where(np.diff(active)>max(2, gap*.14))[0]+1):
+        a, z = part[0], part[-1]
+        if (not gap*.63 <= z-a <= gap*2.55 or abs((a+z)/2 - distance/2)>gap*.27
+                or a>gap*.82 or distance-z>gap*1.12 or len(part)<(z-a)*.78):
+            continue
+        mask = band[:,part]
+        if mask.sum(axis=0).max()>max(4,gap*.28):
+            continue
+        profile = (mask.argmax(axis=0)+len(ys)-1-mask[::-1].argmax(axis=0))*.5
+        u = (part-a)/(z-a)
+        base = np.median(profile[(u<.14)|(u>.86)])
+        rise = np.median(profile[(u>.36)&(u<.64)])-base
+        if rise < gap*.145 or abs(profile[0]-profile[-1])>gap*.16:
+            continue
+        if np.mean(np.abs(profile-(base+rise*(1-(2*u-1)**2))))>gap*.095:
+            continue
+        return [int(left+a),int(ys.min()),int(left+z+1),int(ys.max())+1]
+    return None
+
+
 def short_tie(ink, previous, x, rows, gap, max_width=2.5):
     row = rows[previous['string'] - 1]
     if previous['string'] in (1, 6):
         outer = outer_arc(ink, previous, x, row, gap, below=previous['string'] == 6)
         if outer:
             return outer
+    compact = compact_arc(ink, previous, x, row, gap, previous['string'] == 6)
+    if compact:
+        return compact
+    if previous['string'] >= 4:
+        # GP places the usual lower arc farther from the string than the
+        # short, offset version just checked.
+        lower = compact_arc(ink, previous, x, row+.49*gap, gap, True)
+        if lower:
+            return lower
     left = max(0, round(previous['bbox'][2] + gap * .08))
     right = min(ink.shape[1], round(x - gap * .25))
     top, bottom = max(0, round(row - gap)), min(ink.shape[0], round(row - gap * .08))

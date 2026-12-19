@@ -42,7 +42,7 @@ class Library {
     const [stored, pdf] = await Promise.all([this.storage.read(this.file(id, 'json')), fs.readFile(this.file(id, 'pdf'))]);
     let document = { ...stored, storageRevision: storageRevision(stored) };
     const previous = /^tab-omr-1\.(\d+)(?:-preserved)?$/.exec(document.recognizer);
-    if (previous && Number(previous[1]) < 15) {
+    if (previous && Number(previous[1]) < 16) {
       let snapshot;
       try { snapshot = JSON.parse(await fs.readFile(this.file(id, 'recognition.json'), 'utf8')); } catch { }
       if (snapshot && JSON.stringify(snapshot.measures) === JSON.stringify(document.measures) && !document.jumps?.length && !document.history?.entries?.length) {
@@ -58,7 +58,7 @@ class Library {
         // Changed layouts and confirmed notes remain intact. Older automatic
         // results are not silently treated as checked by the new recognizer.
         document.measures.forEach(m => { if (!m.confirmed && m.status === 'ready') { m.status = 'review'; m.issues = [...m.issues, '旧版识谱结果，请对照确认或重新识别']; } });
-        document.recognizer = 'tab-omr-1.15-preserved';
+        document.recognizer = 'tab-omr-1.16-preserved';
       }
       await this.save(document);
     }

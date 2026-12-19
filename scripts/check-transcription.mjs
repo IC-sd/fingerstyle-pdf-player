@@ -29,12 +29,12 @@ const lookup = async folder => {
 const current = await lookup(scores);
 const previous = baseline && await lookup(baseline);
 function inspect(doc, expected) {
-  assert.ok(doc, 'Missing recognition for ' + expected.fileName);
+  assert.ok(doc, 'Missing recognition for ' + (expected?.fileName ?? 'additional score'));
   const audition = prepareAudition(doc, doc.measures);
   const bars = audition.document ? [] : doc.measures.map(m => prepareAudition(doc,[m]));
   const missing = bars.flatMap((a,i) => a.document ? [] : [i+1]);
   const estimated = audition.document ? audition.estimated : bars.flatMap(a => a.estimated);
-  const fields = ['bpm','capo','tuning'].filter(k => JSON.stringify(doc[k]) !== JSON.stringify(expected[k]));
+  const fields = expected ? ['bpm','capo','tuning'].filter(k => JSON.stringify(doc[k]) !== JSON.stringify(expected[k])) : null;
   return { measures:doc.measures.length, headerDifferences:fields, missing, estimated, error:audition.error, audition };
 }
 function count(items) {
@@ -44,17 +44,31 @@ function count(items) {
     estimated:sum(r => r.estimated.length), unavailable:sum(r => r.missing.length),
     completeTiming:sum(r => r.measures-r.estimated.length-r.missing.length) };
 }
-const files = [];
-for (const label of headers) {
+const files = [], additional = [];
+const labelled = new Set(headers.map(label => label.sourceSha256));
+const extras = Array.from(current).filter(([sha]) => !labelled.has(sha))
+  .map(([sourceSha256,{doc}]) => ({sourceSha256,fileName:doc.fileName}));
+for (const label of [...headers,...extras]) {
+  assert.equal(path.basename(label.fileName),label.fileName);
   const sha = createHash('sha256').update(await readFile(path.join(source,label.fileName))).digest('hex');
   assert.equal(sha,label.sourceSha256,label.fileName);
   const doc = current.get(sha)?.doc;
-  const {audition,...result} = inspect(doc,label);
-  assert.equal(doc.recognizer,'tab-omr-1.15');
-  if (previous) {
-    const {audition:unused,...before} = inspect(previous.get(sha)?.doc,label);
+  const reference = labelled.has(sha);
+  const {audition,...result} = inspect(doc,reference ? label : null);
+  assert.equal(doc.recognizer,'tab-omr-1.16');
+  if (previous && reference) {
+    const prior = previous.get(sha)?.doc;
+    const {audition:unused,...before} = inspect(prior,label);
     result.before=before;
-    result.newGaps = result.estimated.filter(n => !before.estimated.includes(n) && !before.missing.includes(n));
+    // Removing a spurious barline renumbers every later bar. Compare source
+    // regions so that this cannot count as either a fix or a regression.
+    const oldGaps = [...before.estimated,...before.missing].map(n => prior.measures[n-1]);
+    result.newGaps = [...result.estimated,...result.missing].filter(n => {
+      const m = doc.measures[n-1];
+      return !oldGaps.some(p => p.page===m.page && p.staff===m.staff &&
+        Math.min(p.bbox[2],m.bbox[2])-Math.max(p.bbox[0],m.bbox[0]) >
+          .5*Math.min(p.bbox[2]-p.bbox[0],m.bbox[2]-m.bbox[0]));
+    });
   }
   try {
     assert.ok(audition.document, audition.error);
@@ -66,13 +80,13 @@ for (const label of headers) {
     result.midiAttacks=attacks.length;
     result.lastTick=positions.at(-1).end;
   } catch (error) { result.error=error.message; }
-  files.push({ name:label.fileName, sha256:sha, recognitionSha256:current.get(sha).sha256,
+  (reference ? files : additional).push({ name:label.fileName, sha256:sha, recognitionSha256:current.get(sha).sha256,
     bpm:doc.bpm, capo:doc.capo, tuning:doc.tuning, ...result });
   console.log(label.fileName.slice(0,22), result.estimated.length, result.midiAttacks ?? result.error, result.headerDifferences);
 }
 const summary={ ...count(files), wholeSongMidi:files.filter(r=>r.midiAttacks).length };
 const before=previous ? count(files.map(r=>r.before)) : undefined;
-const report={ version, scope:'Linear playback, visible header values, complete written timing and MIDI generation. No claim of whole-song note accuracy.', summary, before, files };
+const report={ version, scope:'Linear playback, visible header values, complete written timing and MIDI generation. No claim of whole-song note accuracy. Additional scores have no header reference and are excluded from the comparison.', summary, before, files, additional };
 await mkdir('test-results',{recursive:true});
 await writeFile('test-results/transcription.json',JSON.stringify(report,null,2));
 const ranges = numbers => {
@@ -94,9 +108,12 @@ const review = [
   '| --- | ---: | ---: | ---: | ---: | --- | --- |',
   ...files.slice().sort((a,b)=>b.estimated.length-a.estimated.length).map(f=>
     '| '+[path.parse(f.name).name.replaceAll('|','／'),f.bpm,f.capo,f.measures,f.estimated.length,ranges(f.estimated),ranges(f.missing)].join(' | ')+' |'),
+  ...(additional.length ? ['', '## 新增乐谱', '', '以下乐谱单独检查，不计入上面的前后对比。', '',
+    ...additional.map(f=>'- '+path.parse(f.name).name+' 共 '+f.measures+' 小节，需估拍 '+f.estimated.length+' 小节（'+ranges(f.estimated)+'），无法试听的小节为 '+ranges(f.missing)+'。')] : []),
   ''
 ];
 await writeFile('test-results/识谱核对清单.md',review.join('\n'));
 console.log(JSON.stringify({summary,before}));
 assert.equal(summary.wholeSongMidi,headers.length);
+assert.deepEqual(additional.filter(f=>!f.midiAttacks).map(f=>f.name),[]);
 assert.deepEqual(files.filter(f=>f.headerDifferences.length).map(f=>f.name),[]);

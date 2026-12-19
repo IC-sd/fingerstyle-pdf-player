@@ -10,6 +10,7 @@ import fitz
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 from header_marks import read_header
+from joint_rhythm import tied_groups, single_beam
 from links import resolve_document_links
 from multiscale import recover_graces
 from omr import recognize_selection
@@ -91,15 +92,66 @@ class AccuracyTests(unittest.TestCase):
         self.assertEqual(grace['duration'], 0)
         self.assertFalse(bars[8]['confirmed'])
 
-    def test_joint_staff_clef_and_single_flags(self):
-        _, bars = bars_until('拼凑的断音', 6)
+    def test_unpaired_heads_and_plain_staff_lines_cannot_create_ties(self):
+        ink = np.zeros((110,140), np.uint8)
+        ink[50:52] = 1
+        groups = [[dict(x=25, string=1, fret=5, bbox=[21,82,29,92])]]
+        heads = [dict(x=x,y=45,direction=-1) for x in (25,75)]
+        self.assertEqual(tied_groups(ink, heads, groups, [], 10, []), groups)
+        self.assertFalse(single_beam(ink,25,50,75,50,10,-1))
+        ink[50:55] = 1
+        self.assertTrue(single_beam(ink,25,50,75,50,10,-1))
+        ink[58:63] = 1
+        self.assertFalse(single_beam(ink,25,50,75,50,10,-1))
+
+    def test_joint_staff_clef_flags_chord_holds_and_muted_beams(self):
+        _, bars = bars_until('拼凑的断音', 54)
+        self.assertEqual(len(bars),54)
+        for m in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in m['beats']),4, msg=m['number'])
+            self.assertTrue(all(b.get('grace') or b['duration']>0 for b in m['beats']))
         for m in (bars[3], bars[5]):
             self.assertEqual([b['duration'] for b in m['beats']], [.5]*8)
             self.assertEqual([i for i,b in enumerate(m['beats']) if not b['notes']], [1,2,5,6])
+        for number in (8,9,29,31,35,43,46):
+            self.assertEqual([b['duration'] for b in bars[number-1]['beats']], [.5]*8)
+        self.assertEqual([b['duration'] for b in bars[27]['beats']], [1,1,.5,.5,.5,.5])
+        self.assertEqual([b['duration'] for b in bars[22]['beats']], [1]*4)
+        def column(number,index):
+            return sorted((n['string'],n['fret'],bool(n.get('tie'))) for n in bars[number-1]['beats'][index]['notes'])
+        self.assertEqual(column(8,5), [(1,5,True),(4,0,True)])
+        self.assertEqual(column(28,0), [(1,5,True),(4,0,True)])
+        self.assertEqual(column(29,3), [(1,3,True),(2,0,True),(5,3,False)])
+        self.assertEqual(column(29,5), [(1,5,True),(2,0,True)])
+        self.assertEqual(column(46,1), [(5,2,True)])
+        self.assertEqual(column(46,5), [(6,0,True)])
+        self.assertEqual(column(43,3), [(1,5,False)])
+        self.assertEqual(sorted(n['string'] for n in bars[8]['beats'][-1]['notes'] if n.get('dead')), [3,4])
+
+    def test_fireworks_numbered_slides_harmonics_and_arpeggio(self):
+        _, bars = bars_until('打上花火', 105)
+        self.assertEqual(len(bars),105)
+        for m in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in m['beats']),4,msg=m['number'])
+            self.assertTrue(all(b.get('grace') or b['duration']>0 for b in m['beats']))
+        slides = bars[22]['beats']
+        self.assertEqual([next(n['fret'] for n in b['notes'] if n['string']==1) for b in slides], [7,3,3,7,5,3,3])
+        self.assertEqual([b['duration'] for b in slides], [.5]*6+[1])
+        for number in (27,58,67,88):
+            grace, = [b for b in bars[number-1]['beats'] if b.get('grace')]
+            self.assertTrue(grace['notes'][0]['slide'])
+            self.assertEqual(grace['notes'][0]['fret'],10)
+        harmonics = [n for b in bars[33]['beats'] for n in b['notes'] if n.get('harmonic')]
+        self.assertEqual([n['fret'] for n in harmonics], [2,0,3,0]*2)
+        self.assertTrue(all(n['harmonic']['touch']==12 for n in harmonics))
+        self.assertEqual([b['duration'] for b in bars[62]['beats']], [1]*4)
+        self.assertEqual([b['duration'] for b in bars[84]['beats']], [3,.5,.25,.25])
+        self.assertEqual(sorted((n['string'],n['fret']) for n in bars[84]['beats'][0]['notes']), [(1,2),(2,3),(3,2),(4,0)])
 
     def test_a_sole_tied_open_string_is_not_an_empty_bar(self):
-        _, bars = bars_until('愿与愁', 61)
-        beat, = bars[60]['beats']
+        _, bars = bars_until('愿与愁', 60)
+        self.assertEqual(sum(b['duration'] for b in bars[43]['beats']),4)
+        beat, = bars[59]['beats']
         note, = beat['notes']
         self.assertEqual((note['string'], note['fret'], note.get('tie'), beat['duration']), (3,0,True,4))
-        self.assertFalse(bars[60]['confirmed'])
+        self.assertFalse(bars[59]['confirmed'])

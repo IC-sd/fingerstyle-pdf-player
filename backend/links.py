@@ -181,6 +181,17 @@ def resolve_document_links(document, pdf, eligible_ids=None):
                         same_staff = (origin['page'], origin['staff']) == (measure['page'], measure['staff'])
                         at_next_bar = measure_index == prior['index'] + 1
                         linked = False
+                        # Some dual-staff engravings put the tie on the
+                        # standard staff only. Require matching, fully
+                        # parenthesized incoming chords across the barline.
+                        if (same_pitch and adjacent and at_next_bar and len(beat['notes']) >= 2
+                                and measure.get('rhythmSource') == origin.get('rhythmSource') == 'joint'
+                                and all(n.get('parenthesized') for n in beat['notes'])
+                                and all(not n.get('dead') for n in prior['beat']['notes'])
+                                and sorted((n['string'], n['fret']) for n in beat['notes']) ==
+                                    sorted((n['string'], n['fret']) for n in prior['beat']['notes'])):
+                            note.update(tie=True, linkEvidence=evidence('inferred', '跨小节同弦同品的整组括号和弦，按延音试听', note.get('raw')))
+                            _clear_pending(measure, note)
                         if same_pitch and adjacent and geometry and old_geometry and (same_staff or at_next_bar):
                             current_page = pages.get(measure['page'])
                             if same_staff:

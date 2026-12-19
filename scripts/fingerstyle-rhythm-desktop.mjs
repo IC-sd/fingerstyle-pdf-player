@@ -32,7 +32,7 @@ const report = {
   frontendSha256: await digest(path.join(appRoot, 'dist/index.html')),
   files: [],
 };
-for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野']) {
+for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火']) {
   const name = names.find(n => n.endsWith('.pdf') && n.includes(fragment));
   assert.ok(name, fragment);
   const file = path.join(corpus, name);
@@ -40,7 +40,7 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   const { document: doc } = await library.importPdf(file);
   assert.equal(doc.id, sha256);
   assert.equal(await digest(file), sha256);
-  assert.equal(doc.recognizer, 'tab-omr-1.15');
+  assert.equal(doc.recognizer, 'tab-omr-1.16');
   const playback = prepareAudition(doc, doc.measures);
   assert.equal(playback.error, '');
   if (fragment === 'Sincerely') {
@@ -49,9 +49,29 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
     assert.equal(playback.estimated.length,0);
   }
   if (fragment === '愿与愁') {
-    const held = doc.measures[60].beats[0];
+    const held = doc.measures[59].beats[0];
     assert.equal(held.duration,4);
     assert.equal(held.notes[0].tie,true);
+  }
+  if (fragment === '拼凑的断音' || fragment === '打上花火') {
+    assert.deepEqual(playback.estimated, []);
+    const joint = fragment === '拼凑的断音';
+    const number = joint ? 29 : 27;
+    const score = buildScore(playback.document, [playback.measures[number-1]]);
+    const events = buildGuitarMidi(score).events;
+    const attacks = events.filter(e => e instanceof midi.NoteOnEvent);
+    if (joint) {
+      // Full holds on columns 2 and 6, only the bass changes on column 4.
+      const held = attacks.filter(e => [480,1440,2400].includes(e.tick));
+      assert.deepEqual(held.map(e => [e.tick,e.channel,e.noteKey]), [[1440,8,51]]);
+      report.jointHold = { number, bassOnlyTick: held[0].tick };
+    } else {
+      const high = attacks.filter(e => e.channel === 0 && e.tick >= 1680 && e.tick <= 2400);
+      assert.deepEqual(high.map(e => [e.tick,e.noteKey]), [[1680,73],[2280,73],[2400,75]]);
+      const bends = events.filter(e => e instanceof midi.NoteBendEvent && e.noteKey===73 && e.tick >= 2280 && e.tick <= 2400);
+      assert.ok(bends.length > 2 && bends[0].value < bends.at(-1).value);
+      report.fireworksSlide = { number, pitchBendEvents: bends.length };
+    }
   }
   if (fragment === '静悄悄') assert.deepEqual(doc.tuning,[63,58,53,51,43,36]);
   if (fragment === '撒野') assert.deepEqual(doc.measures[46].beats.map(b => b.duration), Array(12).fill(1/3));
@@ -121,8 +141,8 @@ try {
     }
     const crossCapo = doc.name.includes('Sincerely');
     const triplet = doc.name.includes('撒野');
-    const first = crossCapo ? 7 : triplet ? 47 : 1;
-    const last = crossCapo ? 8 : triplet ? 48 : index === 0 ? 3 : 2;
+    const first = crossCapo ? 7 : triplet ? 47 : doc.name.includes('拼凑的断音') ? 29 : doc.name.includes('打上花火') ? 26 : 1;
+    const last = index === 0 ? 3 : first + 1;
     if (first > 1) {
       const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });
       await start.fill(String(first)); await start.blur();

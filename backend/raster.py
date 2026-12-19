@@ -24,6 +24,27 @@ def clusters(values, distance=1):
     return groups
 
 
+def arpeggio_at(bins, width, x, spaces, gap):
+    """An arrow with a wavy tail can put ink in all five string gaps."""
+    if gap < 9:
+        return False
+    radius = round(gap * .38)
+    def width_at(y):
+        start = y*width+x
+        return sum(bins[start-radius:start+radius+1])
+    # The arrowhead widens in the first gap, the shaft changes position
+    # and thickness below it. Plain and double barlines have straight edges.
+    head = [width_at(y) for y in spaces[0]]
+    if not head or max(head) < gap*.37 or max(head)-min(head) < gap*.19:
+        return False
+    wave = 0
+    for space in spaces[1:]:
+        widths = [width_at(y) for y in space]
+        if widths and max(widths)-min(widths) >= max(2, gap*.09):
+            wave += 1
+    return wave >= 3
+
+
 def detect_layout(page):
     # Rotated pages need a separate coordinate transform, so do not guess.
     if page.rotation:
@@ -64,7 +85,7 @@ def detect_layout(page):
         # Ignore the horizontal line pixels: only the white gaps distinguish
         # a real barline from six horizontally connected black intersections.
         spaces = [range(round(a + max(2, gap * .2)), round(b - max(2, gap * .2)) + 1) for a, b in zip(rows, rows[1:])]
-        candidates = []
+        candidates, arrows = [], []
         for x in range(left, right + 1):
             if not all(sum(bins[y * width + x] for y in ys) >= len(ys) * .88 for ys in spaces):
                 continue
@@ -76,6 +97,9 @@ def detect_layout(page):
             # subdivision boundaries. The outer endpoints are added separately.
             if sum(bins[y * width + x] for y in above) > len(above) * .65:
                 continue
+            if arpeggio_at(bins, width, x, spaces, gap):
+                arrows.append(x / scale)
+                continue
             candidates.append(x)
         bars = [left] + [sum(g) / len(g) for g in clusters(candidates, max(2, gap * .3))] + [right]
         merged = []
@@ -84,6 +108,8 @@ def detect_layout(page):
                 merged.append(x)
         if len(merged) >= 2:
             staffs.append({"ys": [y / scale for y in rows], "gap": gap / scale, "boundaries": [x / scale for x in merged]})
+            if arrows:
+                staffs[-1]['arrows'] = arrows
         index += 6
     return staffs
 

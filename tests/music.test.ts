@@ -66,6 +66,17 @@ test('a tie across source staves sustains in a complete selection and rearticula
   assert.equal(alone.realValue, 57);
 });
 
+test('a stale tie after a fret change or a rest preserves the new MIDI attack', () => {
+  const measure = bar(0);
+  measure.beats[1].notes[0].fret = 5;
+  measure.beats[1].notes[0].tie = true;
+  measure.beats[2].notes = [];
+  measure.beats[3].notes[0].tie = true;
+  const score = buildScore(document([measure]), [measure]);
+  const attacks = buildGuitarMidi(score).events.filter(e => e instanceof midi.NoteOnEvent);
+  assert.deepEqual(attacks.map(e => [e.tick, e.noteKey]), [[0, 52], [960, 55], [2880, 52]]);
+});
+
 test('practice range stops at an unresolved measure instead of silently skipping it', () => {
   const invalid = bar(2);
   invalid.status = 'review';

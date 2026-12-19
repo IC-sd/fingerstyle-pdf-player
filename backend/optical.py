@@ -150,7 +150,7 @@ def fret_templates():
     return names, matrix, matrix.sum(axis=(1, 2)), np.asarray(aspects)
 
 
-def parenthesis_words(components, labels, gap, left, top, string):
+def parenthesis_words(components, labels, gap, left, top, string, joint=False):
     groups = []
     for component in sorted(components, key=lambda c: c[1]):
         _, x, _, w, _ = component
@@ -170,6 +170,13 @@ def parenthesis_words(components, labels, gap, left, top, string):
         scores -= np.minimum(.25, np.abs(np.log(aspects / (mask.shape[1] / mask.shape[0]))) * .12)
         plain = max(float(v) for name, v in zip(names, scores) if not name.startswith('('))
         best = max((float(v), name) for name, v in zip(names, scores) if name.startswith('('))
+        if joint and len(group)==3 and all(c[3] <= gap*.33 and c[4] >= gap*.7 for c in (group[0], group[2])):
+            # The tails of the parentheses often extend beyond the string
+            # band. Classify the central digit independently of the tails.
+            label, x, y, w, h = group[1]
+            char, score, _ = read_glyph(labels[y:y+h,x:x+w] == label)
+            if char.isdigit() and score >= .61 and w >= gap*.3:
+                best = (1., '('+char+')')
         if best[0] < .66 or best[0] - plain < .025: continue
         box = [left + x0, top + y0, left + x1, top + y1]
         candidates.append({'string': string, 'x': (box[0] + box[2]) / 2, 'bbox': box, 'raw': best[1],
@@ -251,7 +258,23 @@ def staff_without_lines(ink, rows, gap):
     return top, cv2.subtract(band, horizontal)
 
 
-def line_notes(ink, rows, gap, left, right, staff_band=None):
+def split_fret_columns(group, ink, rows, gap):
+    """Separate adjacent multi-digit frets only at two real rhythm stems."""
+    if len(group) not in (3,4) or not all(g['char'].isdigit() for g in group):
+        return [group]
+    candidates = []
+    for split in range(1,len(group)):
+        parts = (group[:split], group[split:])
+        if not all(len(p)<=2 and int(''.join(g['char'] for g in p))<=24 for p in parts):
+            continue
+        centres = [(p[0]['x']+p[-1]['x']+p[-1]['w'])/2 for p in parts]
+        if centres[1]-centres[0] < gap*1.12 or not all(rhythm_at(ink,x,rows,gap) for x in centres):
+            continue
+        candidates.append(parts)
+    return candidates[0] if len(candidates)==1 else [group]
+
+
+def line_notes(ink, rows, gap, left, right, staff_band=None, joint=False):
     origin, cleaned = staff_band if staff_band is not None else staff_without_lines(ink, rows, gap)
     notes, unknown, unresolved = [], [], []
     for string, row in enumerate(rows, 1):
@@ -263,6 +286,12 @@ def line_notes(ink, rows, gap, left, right, staff_band=None):
             if h < gap * .38 or h > gap * 1.05 or w < max(1, gap * .04) or w > gap * 1.4 or area < gap * gap * .012: continue
             mask = (labels[y:y + h, x:x + w] == label).astype(np.uint8)
             if clipped_stem_fragment(mask, ink, x+left, y+top, row, gap, bottom):
+                continue
+            # A circled chord has a stroke that passes out of both sides
+            # of the string crop. A true digit stays inside the band.
+            if (string==1 and w < .5*gap and h >= .87*gap and y <= 1 and
+                    top > gap and np.all(ink[top-round(.22*gap):top, max(0,x+left-3):x+left+w+3].any(axis=1))
+                    and np.all(ink[bottom:bottom+round(.23*gap), max(0,x+left-3):x+left+w+3].any(axis=1))):
                 continue
             components.append((label, x, y, w, h))
             direction = slide_direction(mask, row-(top+y), gap)
@@ -283,7 +312,7 @@ def line_notes(ink, rows, gap, left, right, staff_band=None):
             if char not in '<>()' and not is_one and (h < gap * .55 or w < gap * .28 or w / h < .3): continue
             if char in '<>()' and (score < .67 or margin < .015): continue
             glyphs.append({'x': x + left, 'y': y + top, 'w': w, 'h': h, 'char': char, 'score': score, 'margin': margin})
-        parenthesized = parenthesis_words(components, labels, gap, left, top, string)
+        parenthesized = parenthesis_words(components, labels, gap, left, top, string, joint)
         glyphs = [g for g in glyphs if not any(p['bbox'][0] <= g['x'] + g['w'] / 2 <= p['bbox'][2] for p in parenthesized)]
         for note in parenthesized:
             detail = f"第 {string} 弦括号音 {note['raw']} 请核对；延音可填写 ~"
@@ -293,6 +322,9 @@ def line_notes(ink, rows, gap, left, right, staff_band=None):
         for start, end, direction in diagonals:
             before = next((g for g in reversed(glyphs) if g['x']+g['w'] <= start), None)
             after = next((g for g in glyphs if g['x'] >= end), None)
+            if joint and after and after['char'].isdigit() and after['x']-end < gap*.45 and (not before or start-before['x']>gap*2):
+                glyphs = [g for g in glyphs if not start <= g['x']+g['w']/2 < end]
+                continue
             if not before or not after or not all(g['char'].isdigit() and g['score'] >= .72 and g['margin'] >= .015 for g in (before,after)): continue
             if max(start-before['x']-before['w'], after['x']-end) > gap*.65: continue
             x, z = before['x']+before['w']/2, after['x']+after['w']/2
@@ -304,7 +336,7 @@ def line_notes(ink, rows, gap, left, right, staff_band=None):
         for glyph in glyphs:
             if not groups or glyph.get('startsFret') or glyph['x'] - (groups[-1][-1]['x'] + groups[-1][-1]['w']) > gap * .6: groups.append([glyph])
             else: groups[-1].append(glyph)
-        for group in split_harmonic_groups(groups):
+        for group in (part for g in split_harmonic_groups(groups) for part in split_fret_columns(g,ink,rows,gap)):
             text = ''.join(g['char'] for g in group)
             box = [group[0]['x'], min(g['y'] for g in group), group[-1]['x'] + group[-1]['w'], max(g['y'] + g['h'] for g in group)]
             base = {'string': string, 'x': (box[0] + box[2]) / 2, 'bbox': box, 'raw': text}
@@ -375,6 +407,12 @@ def rhythm_at(ink, x, rows, gap):
     beams = len(clusters)
     if beams > 4: return None
     dots = dot_count(ink, stem, low, high, gap, right=.95)
+    # Isolated short stem below the staff, including dotted half notes.
+    # A normal downstem reaches the TAB and cannot pass the blank-lane check.
+    start = low+int(stroke[0])
+    if (not beams and 1.28*gap < start-bottom < 1.7*gap and 2.25*gap < end-bottom < 2.75*gap
+            and not ink[low:start-1,max(0,stem-1):stem+2].any()):
+        return {'denominator': 2, 'duration': 2*(2-2.0**(-dots)), 'dotted': dots>0, 'dots': dots}
     return {'denominator': 4 * 2 ** beams, 'duration': (1 / 2 ** beams) * (2 - 2.0 ** (-dots)), 'dotted': dots > 0, 'dots': dots}
 
 
@@ -428,23 +466,57 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
             columns = np.flatnonzero(zone.mean(axis=0) > .88)
             if len(columns) and 1 + np.count_nonzero(np.diff(columns) > gap*.35) >= 4:
                 standard = None
+    if standard:
+        # Keep antialiasing for the thin five-line staff, but avoid closing
+        # the counters in small TAB digits (3/8, 5/6).
+        staff_band = staff_without_lines((gray < 116).astype(np.uint8), rows, gap)
+    for arrow in staff.get('arrows', []):
+        staff_band[1][:, max(0, round(arrow*scale-gap*.33)):round(arrow*scale+gap*.33)] = 0
     results = []
     for measure in measures:
         left, right = round(measure['bbox'][0] * scale + gap * .6), round(measure['bbox'][2] * scale - gap * .35)
         tab_header = not results and measure['bbox'][0] <= staff['boundaries'][0] + staff['gap'] and has_tab_header(ink, rows, gap, staff['boundaries'][0] * scale)
         if tab_header:
             left += round(gap * (3.3 if measure['staff'] == 0 and page.number == 0 else 1.6))
-        tokens, issues, unresolved = line_notes(ink, rows, gap, max(0, left), min(gray.shape[1], right), staff_band)
+        tokens, issues, unresolved = line_notes(ink, rows, gap, max(0, left), min(gray.shape[1], right), staff_band, bool(standard))
+        if standard:
+            # A thick antialiased 5 can look like a 6 at a single threshold.
+            # Check the open lower-left edge and re-read the same digit at
+            # higher and lower contrast before changing the fret.
+            for token in tokens:
+                if token['raw'] != '6':
+                    continue
+                a,b,c,d = token['bbox']
+                glyph = gray[b:d,a:c]
+                if (glyph[round((d-b)*.54):round((d-b)*.82),:max(1,(c-a)//3)] < 116).any(axis=1).all():
+                    continue
+                votes = [read_glyph(glyph < level) for level in (84, 132, 155)]
+                if all(char == '5' and score >= .69 for char,score,_ in votes):
+                    token.update(raw='5', fret=5)
+        else:
+            from stem_frets import stem_frets
+            tokens = stem_frets(ink, rows, gap, left, right, tokens, unresolved, read_glyph)
         groups = []
         for token in tokens:
             if not groups or token['x'] - groups[-1][0]['x'] > gap * .6: groups.append([token])
             else: groups[-1].append(token)
         events = []
         if standard:
+            # A sweep arrow has a continuous shaft crossing the strings.
+            # Its triangular tip alone can look like an extra muted stroke.
+            for group, following in zip(groups[:], groups[1:]):
+                note = group[0]
+                if (len(group) == 1 and len(following) >= 2
+                        and all(n.get('dead') for n in following)
+                        and .65*gap < following[0]['x']-note['x'] < 1.35*gap):
+                    x, y = round(note['x']), rows[note['string']-1]
+                    shaft = ink[round(y-1.75*gap):round(y-.35*gap),max(0,x-2):x+3]
+                    if shaft.size and shaft.mean(axis=0).max() > .92:
+                        groups.remove(group)
             # The companion treble clef reaches farther right than the TAB
             # letters. Its clipped lower hook can resemble a quarter rest.
             music_left = max(left, round(x0+standard[1]*3.65)) if tab_header else left
-            event_voices, joint_issues = joint_events(ink, standard, groups, music_left, right)
+            event_voices, joint_issues = joint_events(ink, standard, groups, music_left, right, unresolved)
             issues.extend(joint_issues)
         else:
             events = rest_events(ink, rows, gap, left, right)
@@ -468,6 +540,8 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
                 events.append({'x': x, 'notes': group, **rhythm})
             from continuations import continuation_events
             events.extend(continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolved))
+            from stem_frets import read_triplet_brackets
+            read_triplet_brackets(ink, rows[-1], gap, left, right, events, read_glyph)
             event_voices = [events]
         voices=[]
         for events in event_voices:
@@ -475,7 +549,7 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
             for event in sorted(events, key=lambda e: e['x']):
                 group = event['notes']
                 x = event['x']
-                rhythm = {k: event[k] for k in ('denominator','duration','dotted','dots','grace') if k in event}
+                rhythm = {k: event[k] for k in ('denominator','duration','dotted','dots','grace','tuplet') if k in event}
                 notes=[{k: ([v / scale for v in value] if k=='bbox' else value) for k,value in n.items() if k!='x'} for n in group]
                 beats.append({'offset': offset, **rhythm, 'notes': notes, 'x': x / scale, 'hammerToNext': False,
                               'rhythmEvidence': evidence('inferred' if rhythm['duration'] > 0 or rhythm.get('grace') else 'missing', '小号音符与紧邻同弦主音形成的装饰音草稿' if rhythm.get('grace') else '五线谱图形对应的时值草稿' if standard else '六线谱节奏图形形成的草稿')})
