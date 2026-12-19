@@ -29,6 +29,18 @@ const gates = (file: midi.MidiFile) => file.events.filter(e => e instanceof midi
 }).sort();
 const bends = (file: midi.MidiFile) => file.events.filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent).map(e => [e.tick, e.noteKey, e.value].join(':')).sort();
 
+test('percussion, chords and ties survive editing without extra guitar attacks', () => {
+  const b = bar();
+  const text = '4 2:0,3:0 DS slap\n4 2:0~,3:0~ tap\n4 slap\n4 2:0,3:0 US';
+  b.beats = parseBeats(text, b);
+  assert.equal(formatBeats(b), text);
+  assert.throws(() => parseBeats('4 3:2 tap slap', b), /打板/);
+  assert.throws(() => parseBeats('4 tap tap', b), /打板/);
+  const on = attacks(buildGuitarMidi(buildScore(document([b]), [b])));
+  assert.deepEqual(on.filter(e => e.channel === 9).map(e => [e.tick,e.noteKey]), [[0,38],[960,43],[1920,38]]);
+  assert.deepEqual(on.filter(e => e.channel !== 9).map(e => [e.tick,e.noteKey]), [[0,55],[40,59],[2880,59],[2920,55]]);
+});
+
 test('tapping retains guitar pitches and dynamics, arpeggios spread bass to treble', () => {
   const b = bar();
   const text = '4 6:3 TAP\n4 6:3\n2 2:2,3:0,4:0,5:2,6:3 DS AR';

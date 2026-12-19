@@ -21,7 +21,7 @@ const before = JSON.parse(await readFile(file, 'utf8'));
 const snapshot = JSON.parse(await readFile(baselineFile || initial, 'utf8'));
 assert.equal(snapshot.id, id);
 const fresh = JSON.parse(await readFile(freshFile, 'utf8'));
-assert.equal(fresh.id, id); assert.equal(fresh.recognizer, 'tab-omr-1.17');
+assert.equal(fresh.id, id); assert.equal(fresh.recognizer, 'tab-omr-1.18');
 assert.equal(fresh.measures.length, before.measures.length, 'Layout changes need individual review');
 const after = structuredClone(before), replaced = [], protectedBars = [];
 for (let i = 0; i < before.measures.length; i++) {

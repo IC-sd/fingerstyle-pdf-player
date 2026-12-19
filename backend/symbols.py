@@ -103,7 +103,7 @@ def dot_count(ink, x, y0, y1, gap, right=1.2):
 def rest_events(ink, rows, gap, left, right):
     top=max(0,round(rows[0]-gap*2.5)); bottom=min(ink.shape[0],round(rows[-1]+gap*4))
     cut=ink[top:bottom,left:right].copy()
-    horizontal=cv2.morphologyEx(cut,cv2.MORPH_OPEN,np.ones((1,max(12,round(gap*3))),np.uint8))
+    horizontal=cv2.morphologyEx(cut,cv2.MORPH_OPEN,np.ones((1,max(12,round(gap*2.1))),np.uint8))
     clean=cv2.subtract(cut,horizontal)
     clean=cv2.morphologyEx(clean,cv2.MORPH_CLOSE,np.ones((2,1),np.uint8))
     _,labels,stats,_=cv2.connectedComponentsWithStats(clean,8)

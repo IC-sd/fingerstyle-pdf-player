@@ -38,6 +38,22 @@ def stem_frets(ink, rows, gap, left, right, tokens, unresolved, read_glyph):
     if not xs:
         return tokens
 
+    def stem_fragment(n):
+        # A stem crossing a string can leave a thin 1 or an L-shaped
+        # fragment. A printed fret has a gap between the digit and shaft.
+        s, x = n['string'], n['x']
+        if n['raw'] not in ('0','1') or not any(t['string'] < s and abs(t['x']-x)<.35*gap for t in tokens):
+            return False
+        y = rows[s-1]
+        a,b,c,d = n['bbox']
+        if (n['raw']=='1' and c-a > .26*gap) or (n['raw']=='0' and b < y-.20*gap):
+            return False
+        lane = ink[round(y-.75*gap):round(y+.75*gap),a:c]
+        return any(part.size and part.mean(axis=0).max() > .94 for part in
+                   (lane[:round(gap)],lane[-round(.82*gap):]))
+
+    tokens = [n for n in tokens if not stem_fragment(n)]
+
     def crop(s, x, radius=.26, height=.46):
         row = rows[s-1]
         box = [round(x-gap*radius),round(row-gap*height),round(x+gap*radius),round(row+gap*height)]
@@ -114,6 +130,50 @@ def stem_frets(ink, rows, gap, left, right, tokens, unresolved, read_glyph):
             put(a)
             put(b)
 
+    # A long sloping connector can swallow the units digit of a double
+    # fret. Check both digits against the stem, then check the direction.
+    for note in tokens:
+        if note['raw'] not in ('1','2'):
+            continue
+        s = note['string']
+        x = next((v for v in xs if .18*gap < v-note['x'] < .43*gap),None)
+        if x is None:
+            continue
+        z = next((v for v in xs if v > x+.5*gap),None)
+        dest = existing(s,z) if z is not None else None
+        if (not dest or not 2.1*gap < z-x < 6.8*gap or dest.get('dead')
+                or dest.get('harmonic') or len(dest['raw']) != 2):
+            continue
+        units = crop(s,x+.30*gap)
+        if not units:
+            continue
+        fret = 10*note['fret']+units['fret']
+        if fret > 24 or (dest['fret']-fret)*diagonal(ink,x+.72*gap,z-.67*gap,rows[s-1],gap) <= 0:
+            continue
+        note.update(x=x,raw=str(fret),fret=fret,slide=True)
+        note['bbox'][2] = units['bbox'][2]
+
+    # A slide can run through the closing parenthesis of a held fret.
+    # The digit, both stems and the connecting stroke must still agree.
+    for item in unresolved:
+        if not re.fullmatch(r'\(\d',item['raw']):
+            continue
+        s = item['string']
+        x = min(xs,key=lambda v:abs(v-item['bbox'][2]+gap*.25))
+        z = next((v for v in xs if v > x+.55*gap),None)
+        dest = existing(s,z) if z is not None else None
+        if not dest or existing(s,x) or not 1.7*gap < z-x < 3.4*gap or abs(x-item['bbox'][2]+.25*gap) > .16*gap:
+            continue
+        digit = crop(s,x)
+        if not digit or digit['raw'] != item['raw'][1]:
+            continue
+        slope = diagonal(ink,x+.72*gap,z-.36*gap,rows[s-1],gap)
+        if (dest['fret']-digit['fret'])*slope <= 0:
+            continue
+        digit.update(raw=item['raw']+')',parenthesized=True,slide=True)
+        digit['bbox'][0],digit['bbox'][2] = item['bbox'][0],round(x+.56*gap)
+        tokens.append(digit)
+
     # Small slide-in before a full-size target. Verify both the diagonal
     # through the string and a separate slur above it, not just the spacing.
     for note in tokens[:]:
@@ -124,6 +184,11 @@ def stem_frets(ink, rows, gap, left, right, tokens, unresolved, read_glyph):
         row = rows[s-1]
         target = next((z for z in xs if gap*.92 < z-x < gap*2.2), None)
         if not target:
+            continue
+        full = existing(s,target)
+        if (full and full['raw'].isdigit() and full['fret'] >= 10 and .95*gap < target-x < 1.65*gap
+                and (full['fret']-note['fret'])*diagonal(ink,x+.25*gap,target-.63*gap,row,gap)>0):
+            note['slide'] = True
             continue
         pair = target-x > gap*1.65
         if pair:
@@ -146,7 +211,16 @@ def stem_frets(ink, rows, gap, left, right, tokens, unresolved, read_glyph):
         if (main['fret']-fret)*direction <= 0:
             continue
         arc = ink[round(row-gap*1.45):round(row-gap*.62),round(x):round(target)]
-        if not arc.size or arc.any(axis=0).mean() < .58 or arc.mean(axis=1).max() > .94:
+        if not arc.size:
+            continue
+        # A full-width neighbouring string can cross this small slur.
+        # Ignore straight rows only when both curved tips survive.
+        if arc.mean(axis=1).max() > .94:
+            arc = arc.copy()
+            arc[arc.mean(axis=1) > .94] = 0
+            if not (arc[:, :max(2,arc.shape[1]//4)].any() and arc[:, -max(2,arc.shape[1]//4):].any()):
+                continue
+        if arc.any(axis=0).mean() < .58:
             continue
         current = existing(s,target)
         if current and (current.get('parenthesized') or current.get('dead') or current.get('harmonic')
@@ -169,13 +243,15 @@ def read_triplet_brackets(ink, bottom, gap, left, right, events, read_glyph):
     attacks = sorted((e for e in events if not e.get('grace')), key=lambda e:e['x'])
     hooks = []
     for label,(x,y,w,h,_) in enumerate(stats[1:],1):
-        if not (.45*gap < w < 3*gap and .22*gap < h < .65*gap):
+        if not (.45*gap < w < 5*gap and .22*gap < h < .65*gap):
             continue
         mask = labels[y:y+h,x:x+w] == label
         if mask[-max(1,round(.12*gap)):].mean(axis=1).max() < .84:
             continue
+        width = max(1,round(gap*.11))
         for sign, edge in ((-1,0),(1,w-1)):
-            if mask[:,edge].mean() >= .75:
+            side = mask[:,:width] if sign < 0 else mask[:,-width:]
+            if side.mean(axis=0).max() >= .75:
                 hooks.append((sign,x+edge,y+h))
     if len(hooks) < 2:
         return

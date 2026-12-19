@@ -318,7 +318,8 @@ def split_fret_columns(group, ink, rows, gap):
         # A small leading or trailing unstemmed digit is a separate
         # candidate. It still needs a real main note before becoming grace.
         if (len(group)==2 and sum(supported)==1 and 'h' in group[0] and 'h' in group[1]
-                and group[supported.index(False)]['h'] < group[supported.index(True)]['h']*.92
+                and (group[supported.index(False)]['h'] < group[supported.index(True)]['h']*.92
+                     or (supported[1] and group[0]['char']=='0' and group[0]['h'] < group[1]['h']))
                 and all(g['score'] > .70 for g in group)):
             return [[g] for g in group]
     if len(group) not in (3,4):
@@ -618,11 +619,18 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
             event_voices, joint_issues = joint_events(ink, standard, groups, music_left, right, unresolved)
             issues.extend(joint_issues)
         else:
-            from tab_marks import arpeggio_columns, circled_chord, read_techniques
+            from tab_marks import arpeggio_columns, circled_chord, read_techniques, half_rest
             arpeggio_columns(ink, rows, gap, groups)
             events = [r for r in rest_events(ink, rows, gap, left, right)
                       if not any(n.get('parenthesized') and n['bbox'][0] <= r['x'] <= n['bbox'][2]+gap*.1
                                  and abs(rows[n['string']-1]-r['y']) < gap*.8 for n in tokens)]
+            # The lower flag of a sixteenth rest can look like a 7.
+            # Only the full rest glyph can remove an unstemmed fragment.
+            groups = [group for group in groups if not (
+                len(group)==1 and group[0]['string']==4 and group[0]['raw']=='7'
+                and any(r['denominator']==16 and r['score']>.79 and abs(r['x']-group[0]['x']) < .3*gap
+                        and abs(r['y']-(rows[2]+rows[3])/2)<.22*gap for r in events)
+                and not rhythm_at(ink,group[0]['x'],rows,gap))]
             normal_height = float(np.median([n['bbox'][3] - n['bbox'][1] for n in tokens])) if tokens else 0
             for group_index, group in enumerate(groups):
                 x = sum(n['x'] for n in group) / len(group)
@@ -660,6 +668,11 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
             events.extend(continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolved))
             from stem_frets import read_triplet_brackets
             read_triplet_brackets(ink, rows[-1], gap, left, right, events, read_glyph)
+            expected = measure['meter'][0]*4/measure['meter'][1]
+            if abs(sum(e['duration'] for e in events)+2-expected) < .001:
+                rest = half_rest(ink, rows, gap, left, right, events)
+                if rest:
+                    events.append(rest)
             read_techniques(ink, rows, gap, left, right, events, read_glyph)
             event_voices = [events]
         voices=[]
@@ -668,7 +681,7 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
             for event in sorted(events, key=lambda e: e['x']):
                 group = event['notes']
                 x = event['x']
-                rhythm = {k: event[k] for k in ('denominator','duration','dotted','dots','grace','tuplet','stroke','arpeggio','tapping') if k in event}
+                rhythm = {k: event[k] for k in ('denominator','duration','dotted','dots','grace','tuplet','stroke','arpeggio','tapping','percussion') if k in event}
                 notes=[{k: ([v / scale for v in value] if k=='bbox' else value) for k,value in n.items() if k!='x'} for n in group]
                 beats.append({'offset': offset, **rhythm, 'notes': notes, 'x': x / scale, 'hammerToNext': event.get('hammerToNext',False),
                               'rhythmEvidence': evidence('inferred' if rhythm['duration'] > 0 or rhythm.get('grace') else 'missing', '小号音符与紧邻同弦主音形成的装饰音草稿' if rhythm.get('grace') else '五线谱图形对应的时值草稿' if standard else '六线谱节奏图形形成的草稿')})

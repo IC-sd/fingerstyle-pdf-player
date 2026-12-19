@@ -136,6 +136,44 @@ def short_tie(ink, previous, x, rows, gap, max_width=2.5):
     return None
 
 
+def inner_tie(ink, previous, x, rows, gap):
+    """Short ties engraved inside the space directly above/below a string.
+
+    On lower strings the bow points down. Its tips sit in from the two
+    stem centres, so a search starting half a space away misses the arc.
+    """
+    s = previous['string']
+    row = rows[s-1]
+    origin = (previous['bbox'][0]+previous['bbox'][2])/2
+    distance = x-origin
+    if gap < 10 or not 1.8*gap < distance < 4.95*gap:
+        return False
+    left, right = round(origin+.40*gap), round(x-.54*gap)
+    dy = np.arange(max(1,round(.08*gap)),round(.59*gap)+1)
+    ys = round(row) + (dy if s >= 4 else -dy)
+    if left < 0 or right > ink.shape[1] or ys.min()<0 or ys.max()>=ink.shape[0]:
+        return False
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink[ys,left:right],8)
+    for idx,(a,b,w,h,_) in enumerate(stats[1:],1):
+        tip1, tip2 = left+a-origin, x-(left+a+w-1)
+        if (not .46*gap < w < 3.7*gap or not .21*gap < h < .58*gap
+                or not .47*gap < tip1 < .94*gap or not .68*gap < tip2 < 1.32*gap):
+            continue
+        mask = labels[b:b+h,a:a+w] == idx
+        if not mask.any(axis=0).all() or mask.sum(axis=0).max() > .31*gap:
+            continue
+        profile = (mask.argmax(axis=0)+h-1-mask[::-1].argmax(axis=0))*.5
+        edge = max(1,w//10)
+        start, end = np.median(profile[:edge]), np.median(profile[-edge:])
+        crown = np.median(profile[w*2//5:w*3//5+1])
+        if crown-max(start,end) < gap*.14 or abs(start-end) > gap*.15:
+            continue
+        curve = (start+end)*.5 + (crown-(start+end)*.5)*(1-np.linspace(-1,1,w)**2)
+        if np.mean(abs(profile-curve)) < .10*gap and np.max(abs(np.diff(profile))) <= max(2,.18*gap):
+            return True
+    return False
+
+
 def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolved=(), max_tie_width=2.5):
     low, high = round(rows[-1] + gap * .55), min(ink.shape[0], round(rows[-1] + gap * 4.5))
     if high <= low: return []
@@ -171,7 +209,7 @@ def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolv
             if extended and not old.get('inferredContinuation'): continue
             curve = short_tie(ink, old, x, rows, gap, 4.5 if extended else max_tie_width)
             if extended and curve and curve[2]-curve[0] < (x-prior['x'])*.55: continue
-            if curve:
+            if curve or (not extended and inner_tie(ink, old, x, rows, gap)):
                 note = deepcopy(old)
                 note.update(x=x, tie=True, inferredContinuation=True, bbox=[x-gap*.2, rows[old['string']-1]-gap*.3, x+gap*.2, rows[old['string']-1]+gap*.3],
                             linkEvidence={'state':'inferred','detail':'无品位符干与同弦短连接弧共同确定延音拍'})

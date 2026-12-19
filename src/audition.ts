@@ -6,8 +6,27 @@ export interface Audition {
   document?: ScoreDocument;
   measures: Measure[];
   estimated: number[];
+  reasons: Record<number, string>;
   uncertain: number[];
   error: string;
+}
+
+// Describe the printed draft, never the re-timed audition copy. Group
+// numbers include graces so they line up with the editable voice.
+function timingReason(measure: Measure): string {
+  const voices = measureVoices(measure);
+  const expected = measure.meter[0] * 4 / measure.meter[1];
+  const details = voices.flatMap((voice, i) => {
+    const prefix = voices.length > 1 ? `声部 ${i + 1} ` : '';
+    const unknown = voice.flatMap((b, index) => !b.grace &&
+      (!b.duration || Math.abs(b.duration - beatDuration(b)) >= 1e-6) ? [index + 1] : []);
+    if (unknown.length) return [prefix + `第 ${unknown.join('、')} 个拍组时值不明`];
+    const delta = voice.reduce((sum, b) => sum + b.duration, 0) - expected;
+    if (Math.abs(delta) < .001 || ((measure.pickup || measure.shortEnding) && delta < 0)) return [];
+    const amount = Math.round(Math.abs(delta) * 1000) / 1000;
+    return [prefix + `比拍号要求${delta < 0 ? '少' : '多'} ${amount} 拍`];
+  });
+  return details.join('，') || '请核对拍组位置和装饰音';
 }
 
 /** Allocate only the missing notes when possible. Keep the written dots
@@ -88,7 +107,7 @@ function estimateVoice(voice: Beat[], measure: Measure): Beat[] {
 
 /** An ephemeral listening copy. It never confirms or edits the stored score. */
 export function prepareAudition(document: ScoreDocument, selected: Measure[]): Audition {
-  const result: Audition = { measures: [], estimated: [], uncertain: [], error: '' };
+  const result: Audition = { measures: [], estimated: [], reasons: {}, uncertain: [], error: '' };
   try {
     if (!selected.length) throw new Error('先选择需要试听的段落');
     if (!Number.isFinite(document.bpm) || document.bpm < 20 || document.bpm > 300
@@ -106,6 +125,7 @@ export function prepareAudition(document: ScoreDocument, selected: Measure[]): A
         const estimated = voices.map(v => estimateVoice(v, measure));
         measure.beats = estimated[0]; measure.voices = estimated.slice(1);
         result.estimated.push(measure.number);
+        result.reasons[measure.number] = timingReason(original);
       } else {
         for (const voice of voices) voice.forEach((beat, i) => { beat.sourceBeat = i; });
       }

@@ -204,6 +204,7 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
         percussionVoice.addBeat(tap);
         if (source.percussion) {
           const note = new model.Note();
+          tap.dynamics = model.DynamicValue.MP;
           note.percussionArticulation = source.percussion === 'tap' ? 43 : 38;
           tap.addNote(note);
         }

@@ -26,6 +26,17 @@ test('draft audition uses an estimated listening copy without confirming or chan
   assert.ok(positions.every(p=>p.beat<3));
 });
 
+test('review explains the original voice and keeps grace rows in the editor numbering',()=>{
+  const {d,m}=fixture();
+  assert.equal(prepareAudition(d,[m]).reasons[1], '比拍号要求少 1 拍');
+  m.beats=parseBeats('2 1:2\n2 1:0\n8 3:0',m);
+  assert.equal(prepareAudition(d,[m]).reasons[1], '比拍号要求多 0.5 拍');
+  m.beats=parseBeats('1 1:3',m);
+  m.voices=[parseBeats('16 2:2 G\n4 2:3\n2 2:0',m)];
+  m.voices[0][1].duration=0;
+  assert.equal(prepareAudition(d,[m]).reasons[1], '声部 2 第 2 个拍组时值不明');
+});
+
 test('a gap uses only the remaining time and preserves dotted notes and triplet timing',()=>{
   const {d,m}=fixture();
   m.beats=parseBeats('4. 1:3\n8 2:0 T3:2\n8 2:1 T3:2\n8 2:3 T3:2\n8 3:0\n4 4:0',m);

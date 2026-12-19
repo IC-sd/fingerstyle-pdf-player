@@ -40,7 +40,7 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   const { document: doc } = await library.importPdf(file);
   assert.equal(doc.id, sha256);
   assert.equal(await digest(file), sha256);
-  assert.equal(doc.recognizer, 'tab-omr-1.17');
+  assert.equal(doc.recognizer, 'tab-omr-1.18');
   const playback = prepareAudition(doc, doc.measures);
   assert.equal(playback.error, '');
   const auditionBar = number => {
@@ -97,7 +97,38 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
       report.fireworksSlide = { number, pitchBendEvents: bends.length };
     }
   }
-  if (fragment === '静悄悄') assert.deepEqual(doc.tuning,[63,58,53,51,43,36]);
+  if (fragment === '静悄悄') {
+    assert.deepEqual(doc.tuning,[63,58,53,51,43,36]);
+    assert.deepEqual(playback.estimated, []);
+    const held = auditionBar(6);
+    assert.deepEqual(held.attacks.filter(a=>a.track===2 && a.tick<=480).map(a=>[a.tick,a.noteKey]),[[0,58],[480,61]]);
+    const slide = held.events.filter(e=>e instanceof midi.NoteBendEvent && e.track===2 && e.tick<480);
+    assert.ok(slide.length>2 && slide[0].value < slide.at(-1).value);
+    const sweep = auditionBar(13).attacks.filter(a=>a.tick>=2160 && a.tick<2400);
+    assert.deepEqual(sweep.filter(a=>a.channel!==9).map(a=>[a.tick,a.noteKey]),[[2160,49],[2173,56],[2186,59],[2199,65]]);
+    assert.deepEqual(sweep.filter(a=>a.channel===9).map(a=>[a.tick,a.noteKey]),[[2160,43]]);
+    const breakBar = auditionBar(22).attacks;
+    const drums = breakBar.filter(a=>a.channel===9).map(a=>[a.tick,a.noteKey]);
+    assert.deepEqual(drums,[[0,43],[480,38],[720,38],[960,43],[1440,38],[1680,43],[2160,43],[2640,43],[2880,38]]);
+    assert.deepEqual(breakBar.filter(a=>a.channel!==9).map(a=>a.tick),[3360,3600]);
+    report.quiet = { drums, tiedSlideEvents:slide.length, simultaneousHits:sweep.length };
+  }
+  if (fragment === 'Silence') {
+    assert.deepEqual(playback.estimated, []);
+    const pair = auditionBar(24);
+    assert.deepEqual(pair.attacks.map(a=>[a.tick,a.noteKey]),[[0,42],[480,69],[2880,73],[2880,64],[3360,71],[3360,62]]);
+    const slides = [1,3].map(track=>pair.events.filter(e=>e instanceof midi.NoteBendEvent &&
+      e.track===track && e.tick>=2880 && e.tick<3360));
+    assert.ok(slides.every(group=>group.length>2 && group.at(-1).value < group[0].value));
+    const ties = auditionBar(25).attacks.filter(a=>[720,2400].includes(a.tick));
+    assert.deepEqual(ties.map(a=>[a.channel,a.noteKey]),[[9,43],[9,43]]);
+    for (const number of [32,68]) {
+      const group = auditionBar(number);
+      assert.equal(group.ticks,3840);
+      assert.deepEqual(group.attacks.slice(-3).map(a=>a.tick),[2880,3200,3520]);
+    }
+    report.silence = { slideEvents:slides.map(group=>group.length), tripletBars:[32,68], drumOnlyTicks:ties.map(a=>a.tick) };
+  }
   if (fragment === '撒野') assert.deepEqual(doc.measures[46].beats.map(b => b.duration), Array(12).fill(1/3));
   if (fragment === 'Call You Tonight') {
     assert.deepEqual(playback.estimated, []);
@@ -168,9 +199,14 @@ try {
       const dialog = page.getByRole('dialog', { name: '节奏待核对' });
       await dialog.waitFor();
       assert.equal(await dialog.locator('.review-grid button').count(), pending.length);
-      await dialog.getByRole('button', { name: '核对第 ' + target + ' 小节', exact:true }).click();
+      const check = dialog.getByRole('button', { name: '核对第 ' + target + ' 小节', exact:true });
+      const reason = prepareAudition(doc,doc.measures).reasons[target];
+      assert.ok(reason);
+      assert.equal(await check.getAttribute('title'),reason);
+      await check.click();
       await page.locator('.measure-overlay[data-measure="' + (target-1) + '"]:focus').waitFor();
       await page.getByText('核对 / 修改音符',{exact:true}).click();
+      await page.locator('.timing-draft').getByText(reason,{exact:false}).waitFor();
       const editor = page.getByLabel('小节音符校正',{exact:true});
       const original = await editor.inputValue();
       await button('填入试听时值').click();
@@ -206,8 +242,9 @@ try {
     await button('停止').click();
     Object.assign(report.files[index], {first, last, audibleAndHighlighted:true});
     // Exercise the actual corrected phrases as well as the opening.
-    if (doc.name.includes('Call You Tonight') || doc.name.includes('Insomnia')) {
-      const from = doc.name.includes('Insomnia') ? 3 : 7;
+    const from = [['Call You Tonight',7], ['Insomnia',3], ['静悄悄',13], ['Silence',24]]
+      .find(([title])=>doc.name.includes(title))?.[1];
+    if (from) {
       const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });
       await end.fill(String(from+1)); await end.blur();
       await start.fill(String(from)); await start.blur();

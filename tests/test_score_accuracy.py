@@ -37,6 +37,75 @@ def bars_until(fragment, number):
 
 
 class AccuracyTests(unittest.TestCase):
+    def test_silence_half_rests_parallel_slides_and_triplets(self):
+        _, bars = bars_until('Silence', 76)
+        self.assertEqual(len(bars),76)
+        for bar in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in bar['beats']),4,msg=bar['number'])
+            self.assertTrue(all(b['duration'] or b.get('grace') for b in bar['beats']))
+        self.assertEqual([i for i,b in enumerate(bars[0]['beats']) if b.get('hammerToNext')],[2,6,9])
+        self.assertEqual({n['string']:n['fret'] for n in bars[20]['beats'][0]['notes']},{2:10,6:8})
+        for number in (16,20,24,52,56,60):
+            beats = bars[number-1]['beats']
+            start, end = beats[-2:]
+            self.assertEqual({n['string']:n['fret'] for n in start['notes'] if n.get('slide')},{2:12,4:12})
+            self.assertEqual({n['string']:n['fret'] for n in end['notes']},{2:10,4:10})
+        for number in (24,32,60,68):
+            rest = bars[number-1]['beats'][2]
+            self.assertEqual((rest['duration'],rest['notes']), (2,[]))
+        for number in (32,68):
+            self.assertEqual([b.get('tuplet') for b in bars[number-1]['beats'][-3:]],[[3,2]]*3)
+        for number in (18,26,62):
+            self.assertEqual({n['string'] for n in bars[number-1]['beats'][-2]['notes'] if n.get('slide')},{1,3})
+        beats = bars[24]['beats']
+        self.assertEqual([b['percussion'] for b in beats if b.get('percussion')],['tap','tap','slap','tap','slap'])
+        self.assertTrue(all(n['tie'] for n in beats[6]['notes']))
+        self.assertEqual([b.get('stroke') for b in beats if b.get('percussion')=='slap'],['down','down'])
+
+    def test_quiet_tied_slide_drums_and_strokes(self):
+        _, bars = bars_until('静悄悄',49)
+        self.assertEqual(len(bars),49)
+        self.assertEqual([sum(b['duration'] for b in m['beats']) for m in bars],[.75]+[4]*48)
+        self.assertTrue(bars[0]['beats'][1]['hammerToNext'])
+        for number in (6,8):
+            beats = bars[number-1]['beats']
+            held = next(n for n in beats[1]['notes'] if n['string']==3)
+            self.assertEqual((held['fret'],held.get('tie'),held.get('slide')),(2,True,True))
+            self.assertEqual(beats[2]['notes'][0]['fret'],5)
+            self.assertEqual([n['string'] for n in beats[7]['notes']],[4])
+            self.assertTrue(beats[8]['grace'] and beats[8]['notes'][0]['slide'])
+        self.assertTrue(bars[8]['beats'][3]['notes'][0]['tie'])
+        self.assertEqual([(b.get('stroke'),b.get('percussion'),len(b['notes'])) for b in bars[12]['beats'][9:11]],
+                         [('down','tap',4)]*2)
+        self.assertEqual([b.get('stroke') for b in bars[14]['beats'][-3:]],['up','down','up'])
+        drums = bars[21]['beats'][:9]
+        self.assertFalse(any(b['notes'] for b in drums))
+        self.assertEqual([b.get('percussion') for b in drums], 'tap slap slap tap slap tap tap tap slap'.split())
+        self.assertEqual({n['string'] for n in bars[36]['beats'][3]['notes'] if n.get('tie')},{3,4})
+
+    def test_unmarked_rest_and_unaligned_or_isolated_marks_are_silent(self):
+        from tab_marks import half_rest, read_right_hand
+        ink = np.zeros((320,240),np.uint8)
+        rows = list(range(100,201,20))
+        events = [dict(x=x,duration=1,notes=[]) for x in (50,160)]
+        ink[140:146,90:106] = 1  # hangs below the third line
+        self.assertIsNone(half_rest(ink,rows,20,0,240,events))
+        ink[134:140,90:106] = 1  # crosses the line
+        self.assertIsNone(half_rest(ink,rows,20,0,240,events))
+        ink[140:146,90:106] = 0
+        self.assertEqual(half_rest(ink,rows,20,0,240,events)['duration'],2)
+        for x in (50,120):
+            ink[65:80,x-1:x+1] = 1
+            for i in range(-6,7):
+                for j in (-1,1):
+                    y = 72 + round(i*j*.5)
+                    ink[y:y+2,x+i] = 1
+        read_right_hand(ink,rows,20,0,240,events)
+        self.assertFalse(any(e.get('percussion') for e in events))
+        events[1]['x'] = 120
+        read_right_hand(ink,rows,20,0,240,events)
+        self.assertEqual([e.get('percussion') for e in events],['slap','slap'])
+
     def test_tonight_slides_ornaments_and_final_flag(self):
         _, bars = bars_until('Call You Tonight', 105)
         self.assertEqual(len(bars), 105)

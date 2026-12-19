@@ -3,6 +3,28 @@ import cv2
 import numpy as np
 
 
+def half_rest(ink, rows, gap, left, right, events):
+    """A half rest sits on the third line. A whole rest hangs below it."""
+    y = rows[2]
+    top = round(rows[1]+gap*.25)
+    band = ink[top:round(y-.05*gap),left:right]
+    if gap < 10 or not band.size or not events:
+        return None
+    blocks = []
+    for a,b,w,h,area in cv2.connectedComponentsWithStats(band,8)[2][1:]:
+        if (not .56*gap <= w <= 1.01*gap or not .21*gap <= h <= .47*gap
+                or area < w*h*.86 or abs(top+b+h-y) > gap*.14):
+            continue
+        x = left+a+w/2
+        if any(abs(e['x']-x)<.8*gap for e in events):
+            continue
+        lane = ink[round(y+.10*gap):round(y+.46*gap),left+a:left+a+w]
+        if lane.any() or not min(e['x'] for e in events)<x<max(e['x'] for e in events):
+            continue
+        blocks.append(dict(x=x, y=y, rest=True, notes=[], denominator=2, duration=2, dotted=False))
+    return blocks[0] if len(blocks)==1 else None
+
+
 def free_flags(ink, bottom, stem, gap):
     """Count curved flags crossing a vertical cut beside an isolated stem."""
     left = max(0, round(stem - .36*gap))
@@ -120,6 +142,60 @@ def arpeggio_columns(ink, rows, gap, groups):
         chord[0]['arpeggioMark'] = True
 
 
+def right_hand_mark(mask, gap):
+    """Read a down-bow, V or six-rayed star, independent of staff scale."""
+    h,w = np.array(mask.shape)/gap
+    m = cv2.resize(mask.astype(np.uint8), (15,15), interpolation=cv2.INTER_NEAREST)
+    if (.72 < w < 1.02 and .73 < h < 1.06 and m[1:6,1:14].mean() > .87
+            and m[7:14,:4].any(axis=1).all() and m[7:14,-4:].any(axis=1).all()
+            and not m[8:,5:10].any()):
+        return 'down'
+    if (.48 < w < .84 and 1.08 < h < 1.54 and m[:7,:6].any(axis=1).all()
+            and m[:7,9:].any(axis=1).all() and not m[:5,6:9].any()
+            and not m[10:,:4].any() and not m[10:,-3:].any()
+            and m[8:,5:11].any(axis=1).all()):
+        return 'up'
+    if (.56 < w < .88 and .60 < h < .91 and m[:,5:10].any(axis=1).all()
+            and m[6:10,5:11].mean() > .55):
+        for side in (m[:,:4],m[:,-3:]):
+            if (side[:2].any() or side[-2:].any() or side[7:9,:].mean() > .18
+                    or not side[2:7].any() or not side[9:13].any()):
+                return None
+        return 'star'
+    return None
+
+
+def read_right_hand(ink, rows, gap, left, right, events):
+    timed = [e for e in events if e['duration'] and not e.get('grace')]
+    if not timed:
+        return
+    stars = []
+    for row,lo,hi,kind in ((rows[0],-4.2,-.35,'slap'),(rows[-1],2.8,4.32,'tap')):
+        top = max(0,round(row+lo*gap))
+        band = ink[top:round(row+hi*gap),left:right]
+        if not band.size:
+            continue
+        _,labels,stats,_ = cv2.connectedComponentsWithStats(band,8)
+        for label,(x,y,w,h,_) in enumerate(stats[1:],1):
+            if not (.47*gap < w < 1.03*gap and .59*gap < h < 1.55*gap):
+                continue
+            cx = left+x+w/2
+            event = min(timed,key=lambda e:abs(e['x']-cx))
+            if abs(event['x']-cx) > .22*gap:
+                continue
+            symbol = right_hand_mark(labels[y:y+h,x:x+w] == label,gap)
+            dy = abs(top+y+h/2-row)/gap
+            if symbol == 'star' and (.82 < dy < 2.35 if kind=='slap' else 3.14 < dy < 3.9):
+                stars.append((event,kind))
+            elif (kind=='slap' and symbol in ('down','up') and .9 < dy < 3.6
+                    and not event.get('arpeggio') and sum(not n.get('tie') for n in event['notes']) >= 2):
+                event['stroke'] = symbol
+    # Avoid treating isolated annotations or asterisks in text as percussion.
+    for event,kind in stars:
+        if len(stars) >= 2 or event.get('stroke'):
+            event['percussion'] = kind
+
+
 def read_techniques(ink, rows, gap, left, right, events, read_glyph):
     """Require a printed symbol and compatible neighbouring notes."""
     from stem_frets import diagonal
@@ -129,6 +205,7 @@ def read_techniques(ink, rows, gap, left, right, events, read_glyph):
     if not events or not cut.size or gap < 10:
         return
     _, labels, stats, _ = cv2.connectedComponentsWithStats(cut, 8)
+    read_right_hand(ink, rows, gap, left, right, events)
     marks = []
     dashes = [(left+a,top+b) for a,b,w,h,_ in stats[1:]
               if .24*gap <= w <= .53*gap and .06*gap <= h <= .2*gap]
@@ -154,10 +231,10 @@ def read_techniques(ink, rows, gap, left, right, events, read_glyph):
                     digit, score = max(readings,key=lambda item:item[1])
                     if digit['fret'] != 1 and score >= .78:
                         event['notes'].append(dict(digit, string=s))
-        elif code in ('H','P') and .78 < y < 1.3 and h < .82*gap:
-            marks.append((x,code))
+        elif code in ('H','P') and (.78 < y < 1.3 or 1.77 < y < 2.25) and h < .82*gap:
+            marks.append((x,code,y))
     for e,f in zip(events, events[1:]):
-        if not .76*gap < f['x']-e['x'] < 4*gap:
+        if not .76*gap < f['x']-e['x'] < 6.3*gap:
             continue
         for n in e['notes']:
             dest = next((d for d in f['notes'] if d['string']==n['string']), None)
@@ -177,7 +254,8 @@ def read_techniques(ink, rows, gap, left, right, events, read_glyph):
                     and diagonal(ink,n['x']+.54*gap,dest['x']-.54*gap,rows[n['string']-1],gap)*change > 0):
                 n['slide'] = True
             if not n.get('slide') and any(e['x'] < x < f['x'] and abs(x-(e['x']+f['x'])/2) < .38*gap
-                                          and code == ('H' if change > 0 else 'P') for x,code in marks):
+                                          and code == ('H' if change > 0 else 'P') and (y < 1.3 or n['string']==1)
+                                          for x,code,y in marks):
                 e['hammerToNext'] = True
 
 

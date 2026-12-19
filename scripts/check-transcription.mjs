@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { midi } from '@coderline/alphatab';
 import { prepareAudition } from '../src/audition.ts';
-import { buildScore, playbackTimeline } from '../src/music.ts';
+import { buildScore, measureVoices, playbackTimeline } from '../src/music.ts';
 import { buildGuitarMidi } from '../src/guitar-audio.ts';
 
 const option = (key, fallback) => process.argv.includes(key) ? process.argv[process.argv.indexOf(key) + 1] : fallback;
@@ -34,8 +34,9 @@ function inspect(doc, expected) {
   const bars = audition.document ? [] : doc.measures.map(m => prepareAudition(doc,[m]));
   const missing = bars.flatMap((a,i) => a.document ? [] : [i+1]);
   const estimated = audition.document ? audition.estimated : bars.flatMap(a => a.estimated);
+  const reasons = audition.document ? audition.reasons : Object.assign({}, ...bars.map(a => a.reasons));
   const fields = expected ? ['bpm','capo','tuning'].filter(k => JSON.stringify(doc[k]) !== JSON.stringify(expected[k])) : null;
-  return { measures:doc.measures.length, headerDifferences:fields, missing, estimated, error:audition.error, audition };
+  return { measures:doc.measures.length, headerDifferences:fields, missing, estimated, reasons, error:audition.error, audition };
 }
 function count(items) {
   const sum = fn => items.reduce((n, r) => n+fn(r), 0);
@@ -55,7 +56,7 @@ for (const label of [...headers,...extras]) {
   const doc = current.get(sha)?.doc;
   const reference = labelled.has(sha);
   const {audition,...result} = inspect(doc,reference ? label : null);
-  assert.equal(doc.recognizer,'tab-omr-1.17');
+  assert.equal(doc.recognizer,'tab-omr-1.18');
   if (previous && (reference || previous.has(sha))) {
     const prior = previous.get(sha)?.doc;
     const {audition:unused,...before} = inspect(prior,reference ? label : null);
@@ -75,8 +76,20 @@ for (const label of [...headers,...extras]) {
     const score = buildScore(audition.document, audition.measures);
     const positions = playbackTimeline(score,doc,audition.measures);
     assert.equal(new Set(positions.map(p => p.measure)).size, doc.measures.length);
-    const attacks = buildGuitarMidi(score).events.filter(e => e instanceof midi.NoteOnEvent);
+    const file = buildGuitarMidi(score);
+    const attacks = file.events.filter(e => e instanceof midi.NoteOnEvent);
     assert.ok(attacks.length && attacks.every(e => Number.isFinite(e.tick) && e.noteKey>=0 && e.noteKey<128));
+    // A drum hit cannot stand in for a missing guitar track. Compare each
+    // written hit to the guitar clock, including grace time and tied beats.
+    const hits = attacks.filter(e => e.channel === 9);
+    assert.ok(attacks.length > hits.length, 'No guitar attacks');
+    const expected = positions.flatMap(p => {
+      const beat = measureVoices(audition.measures[p.measure])[p.voice]?.[p.renderedBeat];
+      return beat?.percussion ? [[p.start + file.tickShift, beat.percussion === 'tap' ? 43 : 38]] : [];
+    });
+    const byTime = (a,b) => a[0]-b[0] || a[1]-b[1];
+    assert.deepEqual(hits.map(e=>[e.tick,e.noteKey]).sort(byTime), expected.sort(byTime), label.fileName);
+    result.percussionAttacks=hits.length;
     result.midiAttacks=attacks.length;
     result.lastTick=positions.at(-1).end;
   } catch (error) { result.error=error.message; }
@@ -97,20 +110,29 @@ const ranges = numbers => {
   }
   return spans.map(([a,b])=>a===b ? String(a) : a+'–'+b).join('、') || '—';
 };
+function reviewDetails(file) {
+  const groups = new Map();
+  for (const n of file.estimated) {
+    const reason = file.reasons[n];
+    if (!groups.has(reason)) groups.set(reason, []);
+    groups.get(reason).push(n);
+  }
+  return Array.from(groups, ([reason, numbers]) => ranges(numbers)+'（'+reason+'）').join('<br>') || '—';
+}
 const review = [
   '# 弦间 · 识谱核对清单',
   '',
   '版本 '+version+'，共 '+summary.scores+' 首、'+summary.measures+' 个小节。'+summary.wholeSongMidi+' 首已生成整首 MIDI，其中 '+summary.estimated+' 个小节使用估计节奏，'+summary.unavailable+' 个小节无法试听。',
   '',
-  '按需估拍的小节数由多到少排列。编号与播放器一致，弱起小节也计入编号。打开「练习设置」，点击小节号即可定位。横线代表时值完整，仍需核对音高、技巧和反复记号。',
+  '按需估拍的小节数由多到少排列。编号与播放器一致，弱起小节也计入编号。打开「练习设置」，悬停查看原因，点击小节号即可定位。拍组按编辑框中对应声部的行数编号，包含装饰音。横线代表时值完整，仍需核对音高、技巧和反复记号。',
   '',
-  '| 歌曲 | BPM | 起始夹位 | 总小节 | 需估拍 | 估拍小节号 | 无法试听 |',
+  '| 歌曲 | BPM | 起始夹位 | 总小节 | 需估拍 | 估拍小节号与原因 | 无法试听 |',
   '| --- | ---: | ---: | ---: | ---: | --- | --- |',
   ...files.slice().sort((a,b)=>b.estimated.length-a.estimated.length).map(f=>
-    '| '+[path.parse(f.name).name.replaceAll('|','／'),f.bpm,f.capo,f.measures,f.estimated.length,ranges(f.estimated),ranges(f.missing)].join(' | ')+' |'),
+    '| '+[path.parse(f.name).name.replaceAll('|','／'),f.bpm,f.capo,f.measures,f.estimated.length,reviewDetails(f),ranges(f.missing)].join(' | ')+' |'),
   ...(additional.length ? ['', '## 新增乐谱', '', '以下乐谱单独检查，不计入上面的前后对比。', '',
     ...additional.map(f=>'- '+path.parse(f.name).name+' 共 '+f.measures+' 小节，'+
-      (f.before ? '旧版需估拍 '+f.before.estimated.length+' 小节，' : '')+'本版需估拍 '+f.estimated.length+' 小节（'+ranges(f.estimated)+'），无法试听的小节为 '+ranges(f.missing)+'。')] : []),
+      (f.before ? '旧版需估拍 '+f.before.estimated.length+' 小节，' : '')+'本版需估拍 '+f.estimated.length+' 小节（'+reviewDetails(f)+'），无法试听的小节为 '+ranges(f.missing)+'。')] : []),
   ''
 ];
 await writeFile('test-results/识谱核对清单.md',review.join('\n'));

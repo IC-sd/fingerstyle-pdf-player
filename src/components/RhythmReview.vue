@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ numbers: number[]; current?: number }>();
+defineProps<{ numbers: number[]; reasons: Record<number, string>; current?: number }>();
 defineEmits<{ inspect: [number: number] }>();
 </script>
 
@@ -8,7 +8,7 @@ defineEmits<{ inspect: [number: number] }>();
     <p>{{ numbers.length }} 个小节将使用估计节奏，点击小节号查看原谱。</p>
     <div class="review-grid">
       <button v-for="n in numbers" :key="n" type="button" :aria-label="`核对第 ${n} 小节`"
-        :aria-current="current === n ? 'true' : undefined" @click="$emit('inspect', n)">{{ n }}</button>
+        :title="reasons[n]" :aria-description="reasons[n]" :aria-current="current === n ? 'true' : undefined" @click="$emit('inspect', n)">{{ n }}</button>
     </div>
   </section>
 </template>

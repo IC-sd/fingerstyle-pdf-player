@@ -10,12 +10,12 @@ export function beatDuration(beat: Pick<Beat, 'denominator' | 'dotted' | 'dots' 
 function formatVoice(measure: Measure): string {
   return measure.beats.map(b => {
     const duration = `${b.denominator}${'.'.repeat(b.dots ?? (b.dotted ? 1 : 0))}`;
-    const notes = b.percussion ? (b.percussion === 'tap' ? 'tap' : 'slap') : b.notes.length ? b.notes.map(n => {
+    const notes = b.notes.length ? b.notes.map(n => {
       const harmonic = n.harmonic ? `@${{ natural: 'N', artificial: 'A', tap: 'T' }[n.harmonic.type]}${n.harmonic.touch}` : '';
       return `${n.string}:${n.dead ? 'x' : n.fret}${harmonic}${n.tie ? '~' : ''}${n.slide ? '/' : ''}`;
-    }).join(',') : 'r';
+    }).join(',') : b.percussion || 'r';
     const flags = [b.hammerToNext ? 'H' : '', b.palmMute ? 'PM' : '', b.stroke === 'down' ? 'DS' : b.stroke === 'up' ? 'US' : '',
-      b.arpeggio ? 'AR' : '', b.tapping ? 'TAP' : '', b.letRing ? 'LR' : '', b.tuplet ? `T${b.tuplet.join(':')}` : '', b.grace ? 'G' : ''].filter(Boolean);
+      b.arpeggio ? 'AR' : '', b.tapping ? 'TAP' : '', b.notes.length ? b.percussion : '', b.letRing ? 'LR' : '', b.tuplet ? `T${b.tuplet.join(':')}` : '', b.grace ? 'G' : ''].filter(Boolean);
     return [duration, notes, ...flags].join(' ');
   }).join('\n');
 }
@@ -54,6 +54,8 @@ export function parseBeats(text: string, measure: Measure): Beat[] {
       return { string, fret: m[2] === 'x' ? 0 : Number(m[2]), dead: m[2] === 'x', harmonic, tie: Boolean(m[5]), slide: Boolean(m[6]),
         bbox: existing?.notes.find(n => n.string === string)?.bbox || existing?.notes[0]?.bbox || measure.bbox };
     });
+    const hits = flags.filter(flag => flag === 'tap' || flag === 'slap');
+    if (hits.length > 1 || (hits.length && !notes.length)) throw new Error('打板标记只能附加在音符后，每拍最多一次');
     let tuplet: [number, number] | undefined;
     for (const flag of flags) {
       const m = flag.match(/^T(\d{1,2}):(\d{1,2})$/);
@@ -61,14 +63,14 @@ export function parseBeats(text: string, measure: Measure): Beat[] {
         tuplet = [Number(m[1]), Number(m[2])];
         if (tuplet[0] < 2 || tuplet[0] > 32 || tuplet[1] < 1 || tuplet[1] > 32) throw new Error('连音比例应在 2–32 : 1–32 之间');
       }
-      else if (!['H', 'PM', 'DS', 'US', 'LR', 'G', 'AR', 'TAP'].includes(flag)) throw new Error(`第 ${index + 1} 行未知技巧：${flag}`);
+      else if (!['H', 'PM', 'DS', 'US', 'LR', 'G', 'AR', 'TAP', 'tap', 'slap'].includes(flag)) throw new Error(`第 ${index + 1} 行未知技巧：${flag}`);
     }
     if (flags.includes('DS') && flags.includes('US')) throw new Error('同一拍不能同时向上和向下扫弦');
     const dots = match[2].length;
     const beat: Beat = { offset, denominator: Number(match[1]), dotted: dots > 0, dots, tuplet, duration: 0, notes,
       x: existing?.x || measure.bbox[0] + (index + 1) * (measure.bbox[2] - measure.bbox[0]) / (lines.length + 1),
       hammerToNext: flags.includes('H'), palmMute: flags.includes('PM'), stroke: flags.includes('US') ? 'up' : flags.includes('DS') || flags.includes('AR') ? 'down' : undefined,
-      arpeggio: flags.includes('AR'), tapping: flags.includes('TAP'), percussion: content === 'tap' || content === 'slap' ? content : undefined, letRing: flags.includes('LR'), grace: flags.includes('G') };
+      arpeggio: flags.includes('AR'), tapping: flags.includes('TAP'), percussion: content === 'tap' || content === 'slap' ? content : hits[0], letRing: flags.includes('LR'), grace: flags.includes('G') };
     beat.duration = beatDuration(beat);
     offset += beat.duration;
     return beat;

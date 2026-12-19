@@ -751,7 +751,7 @@ onBeforeUnmount(() => { recognitionEpoch++; detachProgress?.(); window.removeEve
             <div class="range-inputs"><label>起点<input aria-label="练习起点" type="number" min="1" :max="document.measures.length" :disabled="!document.measures.length" v-model.number="rangeStart" @change="changeRange('start', $event)" /></label><span>—</span><label>终点<input aria-label="练习终点" type="number" min="1" :max="document.measures.length" :disabled="!document.measures.length" v-model.number="rangeEnd" @change="changeRange('end', $event)" /></label></div>
             <button class="text-button" :disabled="!document.measures.length" @click="select(0, document.measures.length - 1)"><RefreshCw :size="14" />选择整首歌曲</button>
             <p v-if="capoChanges.length" class="section-capos">变调夹自动切换 · {{ capoChanges.map(m => `第 ${m.number} 小节换到 ${m.capo} 品`).join('，') }}</p>
-            <RhythmReview v-if="audition?.document && audition.estimated.length" :numbers="audition.estimated" :current="currentMeasure?.number" @inspect="inspectRhythm" />
+            <RhythmReview v-if="audition?.document && audition.estimated.length" :numbers="audition.estimated" :reasons="audition.reasons" :current="currentMeasure?.number" @inspect="inspectRhythm" />
             <div v-else-if="selectionProblem" class="notice warning">{{ selectionProblem }}</div>
             <button v-if="draftPlayback" class="quiet-button full" :disabled="!ready" @click="togglePlay">{{ playing ? '暂停播放' : '播放识别乐谱' }}</button>
             <p class="practice-tip">原谱上的绿色区域可以练习。橙色虚线表示需要核对，点击小节可查看。</p>
@@ -761,8 +761,8 @@ onBeforeUnmount(() => { recognitionEpoch++; detachProgress?.(); window.removeEve
               <p v-for="issue in currentMeasure.issues" :key="issue" class="issue">{{ issue }}</p>
               <div v-if="currentMeasure.evidence" class="recognition-evidence" aria-label="识别依据"><p :title="currentMeasure.evidence.pitch.detail">音符 · {{ evidenceLabels[currentMeasure.evidence.pitch.state] }}</p><p :title="currentMeasure.evidence.rhythm.detail">节奏 · {{ evidenceLabels[currentMeasure.evidence.rhythm.state] }}</p><p v-if="currentMeasure.scaleCheck" aria-label="清晰度核对">清晰度核对 · {{ currentMeasure.scaleCheck.agreement ? '结果一致，仍需确认' : '存在分歧，请核对候选' }}</p><small v-for="(item, index) in currentMeasure.unresolved" :key="index">待核对：{{ item.string ? `${item.string} 弦 ` : '' }}「{{ item.raw }}」</small></div>
               <button class="text-button" @click="changeLayout({ type: 'merge', index: inspector })">合并右侧小节（合并后重新校正）</button>
-              <details><summary>核对 / 修改音符</summary><p class="editor-help">每行一拍组：<code>4 4:2</code> 是四分音符、4 弦 2 品；<code>8 2:3,3:0</code> 是同时拨弦。<code>4 r</code> 是休止，末尾 H 表示击勾弦。附点如 4.，连音如 T3:2；PM 闷音、DS/US 扫弦、AR 琶音、TAP 点弦、tap/slap 打板。泛音如 1:12@N12 或 2:7@A12；~ 延音、/ 滑音；G 为拍前装饰音，不占主拍。独立旋律和低音可分段填写 [声部 1]、[声部 2]，每个声部单独补齐拍数。</p><label class="meter-editor">拍号<input v-model.number="editorMeter[0]" type="number" min="1" max="12" aria-label="小节拍号分子" /><span>/</span><select v-model.number="editorMeter[1]" aria-label="小节拍号分母"><option :value="2">2</option><option :value="4">4</option><option :value="8">8</option><option :value="16">16</option></select></label><label class="checkbox-row"><input v-model="editorPickup" type="checkbox" />弱起或短尾小节（允许不足整小节）</label><div v-if="timingDraft" class="timing-draft">
-                  <p>可先填入试听时值，再对照原谱修改。应用并确认后才会写入乐谱。</p>
+              <details><summary>核对 / 修改音符</summary><p class="editor-help">每行一拍组：<code>4 4:2</code> 是四分音符、4 弦 2 品；<code>8 2:3,3:0</code> 是同时拨弦。<code>4 r</code> 是休止，末尾 H 表示击勾弦。附点如 4.，连音如 T3:2；PM 闷音、DS/US 扫弦、AR 琶音、TAP 点弦、tap/slap 打板。<code>16 2:0,3:0 DS slap</code> 表示下扫弦同时打板。泛音如 1:12@N12 或 2:7@A12；~ 延音、/ 滑音；G 为拍前装饰音，不占主拍。独立旋律和低音可分段填写 [声部 1]、[声部 2]，每个声部单独补齐拍数。</p><label class="meter-editor">拍号<input v-model.number="editorMeter[0]" type="number" min="1" max="12" aria-label="小节拍号分子" /><span>/</span><select v-model.number="editorMeter[1]" aria-label="小节拍号分母"><option :value="2">2</option><option :value="4">4</option><option :value="8">8</option><option :value="16">16</option></select></label><label class="checkbox-row"><input v-model="editorPickup" type="checkbox" />弱起或短尾小节（允许不足整小节）</label><div v-if="timingDraft" class="timing-draft">
+                  <p>{{ audition?.reasons[currentMeasure.number] }}。可先填入试听时值，对照原谱修改后再确认。</p>
                   <button class="text-button" :disabled="editorText !== formatBeats(currentMeasure)" @click="editorText = formatBeats(timingDraft)">填入试听时值</button>
                   <button class="text-button" :disabled="editorText !== formatBeats(timingDraft)" @click="editorText = formatBeats(currentMeasure)">还原识别结果</button>
                 </div>
@@ -786,7 +786,7 @@ onBeforeUnmount(() => { recognitionEpoch++; detachProgress?.(); window.removeEve
         <p>第 {{ selectionLabel }} 小节 · {{ bpm }} BPM · 变调夹 {{ currentCapo }} 品{{ capoChanges.length ? '起，随段落切换' : '' }} · {{ document.tuning.map(noteName).join(' / ') }}</p>
         <p>试听会尽量保留已读出的节奏。估计的时值只用于本次播放，原谱和校正记录保持不变。</p>
         <p v-if="!document.settingsConfirmed" class="issue">调弦、拍号与速度尚未确认，本次按当前建议设置播放。</p>
-        <RhythmReview :numbers="audition.estimated" @inspect="inspectRhythm" />
+        <RhythmReview :numbers="audition.estimated" :reasons="audition.reasons" @inspect="inspectRhythm" />
         <button class="primary-button full" :disabled="!ready" @click="acceptAudition">按估计节奏播放</button>
         <button class="quiet-button full" @click="inspectRhythm(audition.estimated[0])">返回校正</button>
       </section>
