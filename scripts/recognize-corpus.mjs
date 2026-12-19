@@ -45,7 +45,7 @@ const workers = Array.from({ length: concurrency }, async () => {
     console.log(`RECOGNIZE ${index + 1}/${names.length} ${name}`);
     try {
       const opened = await library.importPdf(source), document = opened.document;
-      assert.equal(document.recognizer, 'tab-omr-1.19');
+      assert.equal(document.recognizer, 'tab-omr-1.20');
       assert.equal(document.id, record.sha256);
       assert.equal(await hash(source), record.sha256);
       assert.deepEqual(JSON.parse(await readFile(path.join(directory, `${document.id}.json`), 'utf8')), document);

@@ -56,7 +56,7 @@ for (const label of [...headers,...extras]) {
   const doc = current.get(sha)?.doc;
   const reference = labelled.has(sha);
   const {audition,...result} = inspect(doc,reference ? label : null);
-  assert.equal(doc.recognizer,'tab-omr-1.19');
+  assert.equal(doc.recognizer,'tab-omr-1.20');
   if (previous && (reference || previous.has(sha))) {
     const prior = previous.get(sha)?.doc;
     const {audition:unused,...before} = inspect(prior,reference ? label : null);

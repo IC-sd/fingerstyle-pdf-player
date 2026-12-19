@@ -32,7 +32,7 @@ const report = {
   frontendSha256: await digest(path.join(appRoot, 'dist/index.html')),
   files: [],
 };
-for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症', '诀别书', 'Fractures']) {
+for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症', '诀别书', 'Fractures', 'The Way I Still Love You']) {
   const name = names.find(n => n.endsWith('.pdf') && n.includes(fragment));
   assert.ok(name, fragment);
   const file = path.join(corpus, name);
@@ -40,7 +40,7 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   const { document: doc } = await library.importPdf(file);
   assert.equal(doc.id, sha256);
   assert.equal(await digest(file), sha256);
-  assert.equal(doc.recognizer, 'tab-omr-1.19');
+  assert.equal(doc.recognizer, 'tab-omr-1.20');
   const playback = prepareAudition(doc, doc.measures);
   assert.equal(playback.error, '');
   const auditionBar = number => {
@@ -49,6 +49,77 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
     const attacks = events.filter(e=>e instanceof midi.NoteOnEvent);
     return { ticks:score.masterBars[0].calculateDuration(), attacks, events };
   };
+  // A standalone practice bar and the same passage in a full performance
+  // must play the same attacks. Continuous slides round at absolute ticks.
+  const comparePlayback = numbers => {
+    const score = buildScore(playback.document, playback.measures);
+    const full = buildGuitarMidi(score);
+    let attacks = 0, bends = 0;
+    for (const number of numbers) {
+      const solo = buildGuitarMidi(buildScore(playback.document, [playback.measures[number-1]]));
+      const bar = score.masterBars[number-1];
+      const duration = bar.calculateDuration();
+      const events = (file, start, type) => {
+        const offset = start + file.tickShift;
+        return file.events.filter(e=>e instanceof type && e.tick>=offset && e.tick<offset+duration
+          && (type===midi.NoteOnEvent || e.value!==0x80000000))
+          .map(e=>[e.tick-offset,e.track,e.noteKey,e.value])
+          .sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+      };
+      const on = events(solo,0,midi.NoteOnEvent);
+      assert.deepEqual(events(full,bar.start,midi.NoteOnEvent), on, name+' '+number);
+      attacks += on.length;
+      const isolated = events(solo,0,midi.NoteBendEvent);
+      const joined = events(full,bar.start,midi.NoteBendEvent);
+      assert.deepEqual(joined.map(e=>e.slice(1)), isolated.map(e=>e.slice(1)));
+      assert.ok(joined.every((e,i)=>Math.abs(e[0]-isolated[i][0])<=1));
+      bends += joined.length;
+    }
+    return { attacks, bends };
+  };
+  if (fragment === 'Mr. Broken Heart') {
+    assert.deepEqual(playback.estimated, []);
+    const breaks = [];
+    for (const number of [65,66,67,68]) {
+      const { ticks, attacks, events } = auditionBar(number);
+      assert.equal(ticks, 3840);
+      const drums = attacks.filter(a=>a.channel===9).map(a=>[a.tick,a.noteKey]);
+      assert.deepEqual(drums, [[0,43],[480,38],[960,38],[1440,38],[2160,43],[2400,43],[2880,38]]);
+      const brushes = attacks.filter(a=>a.channel!==9).map(a=>[a.tick,a.track]);
+      assert.deepEqual(brushes, [[720,5],[740,4],[760,3],[1680,3],[1700,4],[1720,5]]);
+      const stops = events.filter(e=>e instanceof midi.NoteOffEvent && e.channel!==9);
+      assert.deepEqual(stops.map(e=>[e.tick,e.track]), brushes.map(([t,s])=>[t+50,s]));
+      breaks.push({ number, drums, brushes });
+    }
+    report.broken = { breaks, continuous:comparePlayback(breaks.map(b=>b.number)) };
+  }
+  if (fragment === 'The Way I Still Love You') {
+    assert.deepEqual(playback.estimated, []);
+    const neutral = 0x80000000;
+    const positions = events => events.map(a=>[a.tick,a.noteKey]);
+    for (const number of [10,33]) {
+      const { ticks, attacks, events } = auditionBar(number);
+      assert.equal(ticks, 3840);
+      assert.deepEqual(positions(attacks.filter(a=>a.track===2 && a.tick>=2760 && a.tick<3300)),
+        [[2760,58],[2880,60]]);
+      assert.ok(events.some(e=>e instanceof midi.NoteBendEvent && e.track===2 &&
+        e.tick>=2760 && e.tick<2880 && e.value>neutral));
+      if (number===33) assert.ok(events.some(e=>e instanceof midi.NoteBendEvent &&
+        e.track===3 && e.tick>=3360 && e.value<neutral));
+    }
+    const repeated = positions(auditionBar(12).attacks.filter(a=>a.track===3));
+    assert.deepEqual(repeated, [[2160,70],[2400,70],[2640,70]]);
+    const split = auditionBar(21).attacks;
+    assert.deepEqual(positions(split.filter(a=>a.track===4 && a.tick>0)), [[960,46],[1200,49]]);
+    assert.deepEqual(split.filter(a=>a.channel===9).map(a=>a.tick), [0,720,1920,2640]);
+    const held = auditionBar(36);
+    assert.deepEqual(held.attacks.filter(a=>a.tick===2400).map(a=>[a.channel,a.noteKey]), [[9,43]]);
+    const release = held.events.find(e=>e instanceof midi.NoteOffEvent && e.track===3 && e.noteKey===70);
+    assert.equal(release.tick, 2640);
+    const ending = positions(auditionBar(72).attacks.slice(-3));
+    assert.deepEqual(ending, [[2880,68],[3360,70],[3600,72]]);
+    report.way = { repeated, releaseTick:release.tick, ending, continuous:comparePlayback([10,12,21,33,36,72]) };
+  }
   if (fragment === '诀别书') {
     assert.deepEqual(playback.estimated, []);
     assert.deepEqual(doc.tuning, [62,60,55,48,40,33]);
@@ -223,7 +294,24 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   console.log(name, doc.measures.length, playback.estimated.length);
 }
 
-const env = { ...process.env, GUITAR_DATA_DIR: path.join(run, 'settings'), GUITAR_LIBRARY_DIR: libraryDir };
+// Keep the review workflow covered even when every original bar is playable.
+// Only the isolated GUI copy contains a missing duration, outside the audio ranges.
+let guiDir = libraryDir;
+if (report.files.every(f=>!f.estimated.length)) {
+  guiDir = path.join(run, 'gui');
+  await mkdir(guiDir);
+  for (const doc of docs) {
+    await cp(path.join(libraryDir, doc.id+'.pdf'), path.join(guiDir, doc.id+'.pdf'));
+    if (doc.name.includes('House')) {
+      const bar = doc.measures[10];
+      bar.beats.find(b=>!b.grace).duration = 0;
+      assert.deepEqual(prepareAudition(doc, doc.measures).estimated, [bar.number]);
+      report.reviewFixture = { name:doc.name, bar:bar.number };
+    }
+    await writeFile(path.join(guiDir, doc.id+'.json'), JSON.stringify(doc));
+  }
+}
+const env = { ...process.env, GUITAR_DATA_DIR: path.join(run, 'settings'), GUITAR_LIBRARY_DIR: guiDir };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.GUITAR_DEV_URL;
 const app = await electron.launch({ executablePath, env, timeout: 45000 });
@@ -252,8 +340,8 @@ try {
     if (await button('练习设置').getAttribute('aria-pressed') === 'false') await button('练习设置').click();
     const end = page.getByRole('spinbutton', { name: '练习终点', exact: true });
     assert.equal(await end.inputValue(), String(doc.measures.length));
-    if (!report.reviewNavigation && report.files[index].estimated.length) {
-      const pending = report.files[index].estimated;
+    const pending = prepareAudition(doc, doc.measures).estimated;
+    if (!report.reviewNavigation && pending.length) {
       const target = pending.at(-1);
       assert.ok(target > 0);
       await button('播放').click();
@@ -274,7 +362,7 @@ try {
       await button('还原识别结果').click();
       assert.equal(await editor.inputValue(),original);
       assert.equal(await end.inputValue(), String(doc.measures.length));
-      assert.deepEqual(JSON.parse(await readFile(path.join(libraryDir, doc.id+'.json'),'utf8')),doc);
+      assert.deepEqual(JSON.parse(await readFile(path.join(guiDir, doc.id+'.json'),'utf8')),doc);
       report.reviewNavigation = {target, bars:pending.length, keptRangeAndOriginal:true};
     }
     const crossCapo = doc.name.includes('Sincerely');
@@ -289,7 +377,7 @@ try {
     if (crossCapo) await page.locator('.section-capos').filter({hasText:'第 8 小节换到 2 品'}).waitFor();
     await page.waitForFunction(() => document.querySelector('.play-button')?.disabled === false);
     await button('播放').click();
-    const estimated = report.files[index].estimated.some(n => n >= first && n <= last);
+    const estimated = pending.some(n => n >= first && n <= last);
     if (estimated) await button('按估计节奏播放').click();
     await button('暂停').waitFor();
     await page.waitForFunction(() => document.querySelector('.measure-overlay.playing'));
@@ -303,7 +391,8 @@ try {
     await button('停止').click();
     Object.assign(report.files[index], {first, last, audibleAndHighlighted:true});
     // Exercise the actual corrected phrases as well as the opening.
-    const from = [['Call You Tonight',7], ['Insomnia',3], ['静悄悄',13], ['Silence',24], ['诀别书',48], ['Fractures',21]]
+    const from = [['Call You Tonight',7], ['Insomnia',3], ['静悄悄',13], ['Silence',24], ['诀别书',48], ['Fractures',21],
+      ['The Way I Still Love You',10], ['Mr. Broken Heart',65]]
       .find(([title])=>doc.name.includes(title))?.[1];
     if (from) {
       const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });

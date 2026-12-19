@@ -685,6 +685,10 @@ def recognize_system_at_scale(page, staff, measures, scale, render_cache=None):
                 rest = half_rest(ink, rows, gap, left, right, events)
                 if rest:
                     events.append(rest)
+            from tab_recovery import body_hits
+            body_hits(ink,rows,gap,left,right,events,measure['meter'])
+            from tab_recovery import recover_timed_symbols
+            recover_timed_symbols(ink,rows,gap,left,right,events,unresolved,expected,rhythm_at,read_glyph)
             read_techniques(ink, rows, gap, left, right, events, read_glyph)
             if all(e['duration'] or e.get('grace') for e in events):
                 issues = [s for s in issues if '符干/符梁不清晰' not in s]

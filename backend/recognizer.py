@@ -14,7 +14,7 @@ from raster import locate_measures, detect_layout
 from tuning import STANDARD_TUNING, detect_tuning, evidence
 from recognition_evidence import resolve_parentheses, measure_evidence, artificial_harmonic_issue
 
-VERSION = "tab-omr-1.19"
+VERSION = "tab-omr-1.20"
 
 
 def spans_of(page):

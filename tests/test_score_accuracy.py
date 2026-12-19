@@ -37,6 +37,73 @@ def bars_until(fragment, number):
 
 
 class AccuracyTests(unittest.TestCase):
+    def check_four_four(self, bars, count):
+        self.assertEqual(len(bars), count)
+        for m in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in m['beats']), 4, msg=m['number'])
+            self.assertTrue(all(b['duration'] or b.get('grace') for b in m['beats']), m['number'])
+
+    def test_broken_heart_body_hits_are_separate_from_muted_brushes(self):
+        _, bars = bars_until('Mr. Broken Heart', 93)
+        self.check_four_four(bars, 93)
+        for number in range(65, 69):
+            beats = bars[number-1]['beats']
+            self.assertEqual([b['duration'] for b in beats], [.5,.25,.25,.5,.25,.25,.25,.25,.5,1])
+            self.assertEqual([b.get('percussion') for b in beats],
+                             ['tap','slap',None,'slap','slap',None,None,'tap','tap','slap'])
+            self.assertEqual([i for i,b in enumerate(beats) if b['notes']], [2,5])
+            for i, direction in ((2,'down'),(5,'up')):
+                self.assertEqual(beats[i]['stroke'], direction)
+                self.assertEqual(sorted(n['string'] for n in beats[i]['notes'] if n.get('dead')), [4,5,6])
+
+    def test_way_slides_repeated_and_sustained_harmonics(self):
+        _, bars = bars_until('The Way I Still Love You', 76)
+        self.check_four_four(bars, 76)
+        for number, i in ((10,8),(33,9)):
+            grace, main = bars[number-1]['beats'][i:i+2]
+            self.assertTrue(grace.get('grace'))
+            self.assertEqual([(n['string'],n['fret']) for n in grace['notes'] if n.get('slide')], [(3,2)])
+            self.assertIn((3,4), [(n['string'],n['fret']) for n in main['notes']])
+        repeated = bars[11]['beats'][8:11]
+        for beat in repeated:
+            note, = beat['notes']
+            self.assertEqual((beat['duration'],note['string'],note['fret']), (.25,4,7))
+            self.assertEqual(note['harmonic'], dict(type='natural',touch=7))
+            self.assertFalse(note.get('tie'))
+        beats = bars[20]['beats']
+        self.assertTrue(any(n['string']==5 and n.get('dead') for n in beats[4]['notes']))
+        self.assertEqual([(n['string'],n['fret']) for n in beats[5]['notes']], [(5,3)])
+        beats = bars[32]['beats']
+        self.assertEqual({n['string']:n['fret'] for n in beats[0]['notes']}, {1:2,5:3})
+        self.assertEqual([(n['string'],n['fret']) for n in beats[-1]['notes'] if n.get('slideDown')], [(4,5)])
+        held = bars[35]['beats'][6]
+        note, = held['notes']
+        self.assertTrue(note.get('tie'))
+        self.assertEqual((note['string'],note['harmonic'],held['percussion']), (4,dict(type='natural',touch=7),'tap'))
+        final, = bars[71]['beats'][-1]['notes']
+        self.assertEqual((final['string'],final['fret'],final['harmonic']), (2,0,dict(type='artificial',touch=12)))
+
+    def test_grace_turn_uses_both_slide_directions(self):
+        _, bars = bars_until('leave me alone', 40)
+        turn = bars[37]['beats'][5:8]
+        self.assertEqual([b['duration'] for b in turn], [0,0,.5])
+        self.assertEqual([(n['string'],n['fret'],bool(n.get('slide'))) for b in turn for n in b['notes']],
+                         [(4,4,True),(4,5,True),(4,4,False)])
+
+    def test_straight_stems_do_not_imply_percussion_or_ties(self):
+        from tab_recovery import _crosses, _bow, body_hits
+        rows = list(range(40,141,20))
+        ink = np.zeros((200,320), dtype=np.uint8)
+        ink[rows,:] = 1
+        ink[40:170,30:300:40] = 1
+        self.assertEqual(_crosses(ink,rows,20,0,320), [])
+        self.assertFalse(_bow(ink,80,20,35,105,False))
+        events = [dict(x=x,duration=.25,notes=[dict(string=s,dead=True) for s in (4,5,6)])
+                  for x in (30,70,110,150)]
+        original = deepcopy(events)
+        body_hits(ink,rows,20,0,320,events,[4,4])
+        self.assertEqual(events, original)
+
     def test_farewell_outlines_whole_notes_and_bass_only_mutes(self):
         _, bars = bars_until('诀别书',71)
         self.assertEqual(len(bars),71)
@@ -85,6 +152,17 @@ class AccuracyTests(unittest.TestCase):
             self.assertEqual({t['string']:t['fret'] for t in beat['notes']},{1:5,3:5})
             self.assertTrue(all(t.get('slide') for t in beat['notes']),n)
         self.assertEqual({t['string'] for t in bars[21]['beats'][-3]['notes'] if t.get('slideDown')},{4,6})
+        # The narrow strokes between strings 1 and 3 are stems. The real
+        # first fret at the end of the pull-off has a distinct top serif.
+        for number, indices in ((38,[3]),(39,[0,3]),(75,[10]),(77,[3,5])):
+            for i in indices:
+                self.assertIn((2,1), [(n['string'],n['fret']) for n in bars[number-1]['beats'][i]['notes']])
+        for number in (66,68):
+            beats = bars[number-1]['beats']
+            self.assertEqual({n['string'] for n in beats[2]['notes']}, {1,3})
+            self.assertIn((2,1), [(n['string'],n['fret']) for n in beats[4]['notes']])
+        for i in (10,12,14):
+            self.assertNotIn(2, [n['string'] for n in bars[67]['beats'][i]['notes']])
         for k in (2,6):
             held = bars[32]['beats'][k]
             self.assertEqual({t['string'] for t in held['notes'] if t.get('tie')},{2,3,4,5})

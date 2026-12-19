@@ -1,6 +1,6 @@
 {
   "name": "fingerstyle-pdf-player",
-  "version": "0.1.0-demo.12",
+  "version": "0.1.0-demo.13",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",

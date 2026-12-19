@@ -46,7 +46,7 @@ if args.recognition_update or (read(ROOT / 'package.json')['version'] == '0.1.0-
     runpy.run_path(str(ROOT / 'scripts/verify_recognition_release.py'), run_name='__main__')
     raise SystemExit(0)
 version = read(ROOT / 'package.json')['version']
-fingerstyle_rhythm = version in ('0.1.0-demo.6', '0.1.0-demo.7', '0.1.0-demo.8', '0.1.0-demo.9', '0.1.0-demo.10', '0.1.0-demo.11', '0.1.0-demo.12') and not any(selected_modes)
+fingerstyle_rhythm = version in ('0.1.0-demo.6', '0.1.0-demo.7', '0.1.0-demo.8', '0.1.0-demo.9', '0.1.0-demo.10', '0.1.0-demo.11', '0.1.0-demo.12', '0.1.0-demo.13') and not any(selected_modes)
 if sum((args.storage_only, args.playback_corpus, args.ui_only, args.playback_details)) > 1:
     parser.error('Choose only one verification mode')
 if '-demo.' in version and not fingerstyle_rhythm and not any((args.storage_only, args.playback_corpus, args.ui_only, args.playback_details)):
@@ -75,7 +75,8 @@ for source in frozen_files:
     assert digest(source) == digest(APP / 'backend/recognizer' / source.relative_to(ROOT / '.cache/frozen/recognizer'))
 
 if fingerstyle_rhythm:
-    engraving = version.endswith('demo.12')
+    body_hits = version.endswith('demo.13')
+    engraving = body_hits or version.endswith('demo.12')
     percussion = engraving or version.endswith('demo.11')
     techniques = percussion or version.endswith('demo.10')
     joint = techniques or version.endswith('demo.9')
@@ -84,8 +85,20 @@ if fingerstyle_rhythm:
     report = read(OUT / folder / 'desktop.json')
     assert report['version'] == version and report['workerSha256'] == worker['workerSha256']
     assert report['frontendSha256'] == digest(APP / 'dist/index.html')
-    assert len({f['sha256'] for f in report['files']}) == (14 if engraving else 12 if techniques else 11 if joint else 9 if expanded else 5)
+    assert len({f['sha256'] for f in report['files']}) == (15 if body_hits else 14 if engraving else 12 if techniques else 11 if joint else 9 if expanded else 5)
     if techniques:
+        if body_hits:
+            assert report['broken']['continuous']['attacks'] == 52
+            assert report['way']['continuous']['attacks'] == 121 and report['way']['continuous']['bends'] > 0
+            assert [r['number'] for r in report['broken']['breaks']] == [65,66,67,68]
+            assert all(len(r['drums']) == 7 and len(r['brushes']) == 6 for r in report['broken']['breaks'])
+            assert report['way']['repeated'] == [[2160,70],[2400,70],[2640,70]]
+            assert report['way']['releaseTick'] == 2640 and report['way']['ending'][-1] == [3600,72]
+            for name, count, start in [('Mr. Broken Heart',93,65), ('The Way I Still Love You',76,10)]:
+                row = next(f for f in report['files'] if name in f['name'])
+                assert not row['estimated'] and row['measures'] == count and row['techniqueRange'] == [start,start+1]
+            if not any(f['estimated'] for f in report['files']):
+                assert report['reviewFixture']['bar'] == report['reviewNavigation']['target']
         if engraving:
             farewell = report['farewell']
             assert farewell['tripletTicks'] == [1920,2560,3200] and farewell['harmonicKey'] == 72
@@ -142,7 +155,11 @@ if fingerstyle_rhythm:
             assert all(r['midiAttacks'] and not r['error'] and not r['missing'] for r in extra)
             if techniques:
                 assert not next(r for r in extra if 'Insomnia' in r['name'])['estimated']
-            assert scores['summary']['estimated'] < (63 if engraving else 109 if percussion else 159 if techniques else 279)
+            if body_hits:
+                assert scores['summary']['estimated'] == scores['summary']['unavailable'] == 0
+                assert all(not r['estimated'] for r in extra)
+            else:
+                assert scores['summary']['estimated'] < (63 if engraving else 109 if percussion else 159 if techniques else 279)
             assert all(not r['newGaps'] for r in scores['files'] if 'newGaps' in r)
         assert scores['summary']['wholeSongMidi'] == len(ids)
         assert all(r['midiAttacks'] and not r['error'] and not r['headerDifferences'] for r in scores['files'])

@@ -67,12 +67,17 @@ class AttachedCurveTests(unittest.TestCase):
             _, bars = parse_page(pdf[0], 0, 0, (4,4))
         bar = bars[3]
         self.assertEqual([[(n['string'],n['fret']) for n in b['notes']] for b in bar['beats']],
-                         [[(2,7),(6,7)],[(3,7)],[(3,7)],[(2,7)],[(2,7),(6,7)],[(3,7)],[(2,2),(5,0)],[(2,3)]])
+                         [[(2,7),(6,7)],[(3,7)],[(3,7)],[(3,7)],[(2,7)],[(2,7),(6,7)],[(3,7)],[(2,2),(5,0)],[(2,3)]])
         self.assertTrue(all(n['harmonic']['touch'] == 12 for b in bar['beats'] for n in b['notes'] if n['string'] in (2,3)))
         self.assertFalse(any(u.get('raw') in ('7<1','>') for u in bar['unresolved']))
-        # The separate empty stem is still unresolved; do not declare 4 beats
-        # or automatically confirm a pitch correction as complete rhythm.
-        self.assertLess(sum(b['duration'] for b in bar['beats']), 4)
+        # Two separate attacks precede the small arc from the second touch
+        # to the empty eighth-note stem. Only that last stem is a continuation.
+        first, second, held = bar['beats'][1:4]
+        self.assertEqual([b['duration'] for b in (first, second, held)], [.25, .25, .5])
+        self.assertFalse(any(b['notes'][0].get('tie') for b in (first, second)))
+        self.assertTrue(held['notes'][0]['tie'])
+        self.assertEqual(held['notes'][0]['linkEvidence']['state'], 'inferred')
+        self.assertEqual(sum(b['duration'] for b in bar['beats']), 4)
         self.assertFalse(bar['confirmed'])
         self.assertEqual(bar['status'], 'review')
 

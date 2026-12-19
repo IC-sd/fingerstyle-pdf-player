@@ -210,11 +210,11 @@ def read_right_hand(ink, rows, gap, left, right, events):
             event['percussion'] = kind
 
 
-def _parallel_slash(ink, row, gap, start, end, change):
+def _parallel_slash(ink, row, gap, start, end, change, *, grace=False):
     # A thin horizontal string can hide the slope when scanning columns.
     # Read the two halves by row, excluding the string itself. Accept this
     # fallback only for matching slashes on more than one string.
-    if not 1.65*gap < end-start < 2.75*gap:
+    if not (1.25 if grace else 1.65)*gap < end-start < 2.75*gap:
         return False
     cut = ink[round(row-.44*gap):round(row+.44*gap),round(start+.43*gap):round(end-.43*gap)]
     counts = cut.sum(axis=1)
@@ -224,7 +224,7 @@ def _parallel_slash(ink, row, gap, start, end, change):
         return False
     x = (cut[keep] @ np.arange(cut.shape[1])) / counts[keep]
     return (abs(y.mean()-len(cut)/2)<.10*gap and abs(x.mean()-cut.shape[1]/2)<.12*gap
-            and abs(x[-1]-x[0])>.38*gap and (x[0]-x[-1])*change>0
+            and abs(x[-1]-x[0])>(.23 if grace else .38)*gap and (x[0]-x[-1])*change>0
             and abs(np.corrcoef(y,x)[0,1])>.97)
 
 
@@ -349,6 +349,8 @@ def read_techniques(ink, rows, gap, left, right, events, read_glyph):
     if any(not b['duration'] for b in events):
         letters = [(left+a+w/2,(rows[0]-top-b-h/2)/gap,w,h) for a,b,w,h,_ in stats[1:] if w<gap*.4]
         _ornaments(ink,rows,gap,events,marks,letters)
+        from tab_recovery import marked_graces
+        marked_graces(ink, rows, gap, events, marks, letters)
     for e,f in zip(events, events[1:]):
         if not .76*gap < f['x']-e['x'] < 6.3*gap:
             continue

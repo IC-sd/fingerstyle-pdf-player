@@ -231,6 +231,8 @@ def stem_frets(ink, rows, gap, left, right, tokens, unresolved, read_glyph):
             note['bbox'][2] = small['bbox'][2]
         note.update(slide=True)
         put(main)
+    from tab_recovery import crowded_frets
+    crowded_frets(ink,rows,gap,xs,tokens,unresolved,read_glyph)
     return sorted(tokens, key=lambda n:n['x'])
 
 
