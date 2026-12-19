@@ -1,0 +1,117 @@
+"""Read unnumbered TAB stems only when a short curved tie identifies the string."""
+from copy import deepcopy
+import cv2
+import numpy as np
+
+
+def outer_arc(ink, previous, x, row, gap, below=False):
+    """An outside-string tie can rise above the one-space interline crop.
+
+    Require both tips at the two columns, a continuous thin arch, and a
+    higher centre. This excludes a straight beam or half a slur to a later
+    fret. The caller also requires a separate unoccupied rhythm stem.
+    """
+    origin = (previous['bbox'][0] + previous['bbox'][2]) / 2
+    if not gap * .68 < x - origin < gap * 5:
+        return None
+    left, right = max(0, round(origin)), min(ink.shape[1], round(x) + 1)
+    direction = 1 if below else -1
+    ys = np.rint(row + direction * np.arange(round(.40*gap), round(1.55*gap))).astype(int)
+    if len(ys) < 4 or ys.min() < 0 or ys.max() >= ink.shape[0] or right-left < 6:
+        return None
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink[ys, left:right], 8)
+    for idx in range(1, count):
+        a, b, w, h, _ = stats[idx]
+        if a > .38*gap or right-left-a-w > .38*gap or not .24*gap <= h <= .9*gap:
+            continue
+        mask = labels[b:b+h, a:a+w] == idx
+        if w < max(6, .5*gap) or mask.sum(axis=0).max() > max(4, .32*gap):
+            continue
+        profile = (mask.argmax(axis=0) + h-1-mask[::-1].argmax(axis=0)) / 2
+        edge = max(1, w//8)
+        tips = [np.median(profile[:edge]), np.median(profile[-edge:])]
+        crown = np.median(profile[w*2//5:w*3//5+1])
+        if (crown-max(tips) >= max(1.5, .18*gap) and abs(tips[0]-tips[1]) <= .18*gap
+                and np.abs(np.diff(profile)).max() <= max(2, .18*gap)):
+            return [left+a, min(ys[b], ys[b+h-1]), left+a+w, max(ys[b], ys[b+h-1])+1]
+    return None
+
+
+def short_tie(ink, previous, x, rows, gap, max_width=2.5):
+    row = rows[previous['string'] - 1]
+    if previous['string'] in (1, 6):
+        outer = outer_arc(ink, previous, x, row, gap, below=previous['string'] == 6)
+        if outer:
+            return outer
+    left = max(0, round(previous['bbox'][2] + gap * .08))
+    right = min(ink.shape[1], round(x - gap * .25))
+    top, bottom = max(0, round(row - gap)), min(ink.shape[0], round(row - gap * .08))
+    if right - left < gap * .4 or bottom <= top: return None
+    cut = ink[top:bottom, left:right]
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(cut, 8)
+    for label in range(1, count):
+        a, b, w, h, area = stats[label]
+        if not (gap * .45 <= w <= gap * max_width and gap * .16 <= h <= gap * .85 and area >= gap * .35): continue
+        if max_width > 2.5 and (left+a > left+gap*.9 or left+a+w < right-gap*.9): continue
+        component = labels[b:b+h, a:a+w] == label
+        heights = np.array([np.median(np.where(component[:, col])[0]) if component[:, col].any() else np.nan for col in range(w)])
+        if np.isnan(heights).mean() > .15: continue
+        quarter = max(1, w // 4)
+        start, end, center = np.nanmedian(heights[:quarter]), np.nanmedian(heights[-quarter:]), np.nanmedian(heights[w//3:max(w//3+1,2*w//3)])
+        if min(start - center, end - center) >= max(1, gap * .12):
+            return [left+a, top+b, left+a+w, top+b+h]
+    # A tie over an inner string can touch the string above it at the crown.
+    # Both descending arms must be visible between the strings, with their
+    # tips at the fret and the empty stem. A straight staff line has no arms.
+    if previous['string'] > 1:
+        above = rows[previous['string'] - 2]
+        left = max(0, round((previous['bbox'][0] + previous['bbox'][2]) / 2))
+        right = min(ink.shape[1], round(x) + 1)
+        top, bottom = round(above + gap * .10), round(row - gap * .38)
+        if top < 0 or bottom <= top or not gap*.8 <= right-left <= gap*max_width:
+            return None
+        band = ink[top:bottom, left:right]
+        w = band.shape[1]
+        peaks = np.where(band.any(axis=0), band.shape[0]-1-band[::-1].argmax(axis=0), -1)
+        arms = [peaks[:w//2], peaks[w//2:][::-1]]
+        for arm in arms:
+            seen = np.flatnonzero(arm >= 0)
+            if (len(seen) < max(2, gap*.25) or seen[0] > gap*.35
+                    or np.any(np.diff(seen) > 2) or arm[seen[0]] - arm[seen[-1]] < max(2, round(gap*.16))
+                    or np.max(np.diff(arm[seen])) > 1 or arm[seen[-1]] > gap*.12):
+                return None
+        return [left, round(above), right, bottom]
+    return None
+
+
+def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolved=(), max_tie_width=2.5):
+    low, high = round(rows[-1] + gap * .55), min(ink.shape[0], round(rows[-1] + gap * 4.5))
+    if high <= low: return []
+    mask = cv2.morphologyEx(ink[low:high, left:right], cv2.MORPH_OPEN, np.ones((max(2, round(gap * 1.4)), 1), np.uint8))
+    columns = np.where(mask.sum(axis=0) >= gap * 1.3)[0]
+    groups = []
+    for col in columns:
+        if not groups or col - groups[-1][-1] > 2: groups.append([col])
+        else: groups[-1].append(col)
+    additions = []
+    for group in groups:
+        x = left + float(np.median(group))
+        if any(abs(event['x'] - x) < gap * .65 for event in events): continue
+        # An unread fret on any string can own this stem. A tie must not
+        # replace that missing note with a repeated pitch from another string.
+        if any(item['bbox'][0] - gap * .25 <= x <= item['bbox'][2] + gap * .25 for item in unresolved): continue
+        prior = max((e for e in [*events, *additions] if 0 < x - e['x'] < gap * 5), key=lambda e:e['x'], default=None)
+        if not prior or not prior['notes']: continue
+        rhythm = rhythm_at(ink, x, rows, gap)
+        if not rhythm or rhythm['duration'] <= 0: continue
+        notes = []
+        for old in prior['notes']:
+            if old.get('dead') or old.get('slide'): continue
+            curve = short_tie(ink, old, x, rows, gap, max_tie_width)
+            if curve:
+                note = deepcopy(old)
+                note.update(x=x, tie=True, inferredContinuation=True, bbox=[x-gap*.2, rows[old['string']-1]-gap*.3, x+gap*.2, rows[old['string']-1]+gap*.3],
+                            linkEvidence={'state':'inferred','detail':'无品位符干与同弦短连接弧共同确定延音拍'})
+                notes.append(note)
+        if notes: additions.append({'x':x,'notes':notes,**rhythm})
+    return additions

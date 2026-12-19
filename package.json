@@ -1,0 +1,56 @@
+{
+  "name": "fingerstyle-pdf-player",
+  "version": "0.1.0-demo.8",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "setup:assets": "node scripts/prepare-assets.mjs --fetch",
+    "predev": "node scripts/prepare-assets.mjs",
+    "predev:web": "node scripts/prepare-assets.mjs",
+    "prebuild": "node scripts/prepare-assets.mjs",
+    "pretest": "node scripts/prepare-assets.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --host 127.0.0.1",
+    "build": "vue-tsc --noEmit && vite build",
+    "start": "node scripts/start.mjs",
+    "test": "node --import tsx --test tests/*.test.ts && python -m unittest discover -s tests -p test_*.py",
+    "test:desktop": "node scripts/smoke.mjs",
+    "test:audit": "node scripts/audit-desktop.mjs",
+    "test:features": "node scripts/features-desktop.mjs",
+    "test:alphatab": "node scripts/alphatab-desktop.mjs",
+    "test:research": "node scripts/research-desktop.mjs",
+    "test:gaps": "node scripts/gaps-desktop.mjs",
+    "test:storage": "node scripts/storage-desktop.mjs",
+    "test:benchmark": "python -B scripts/benchmark_scores.py",
+    "test:transcription": "node --import tsx scripts/check-transcription.mjs",
+    "test:packaged-audio": "node --import tsx scripts/fingerstyle-rhythm-desktop.mjs",
+    "verify:release": "python -B scripts/verify_release.py",
+    "check:pdfs": "python scripts/check_pdfs.py",
+    "package": "node scripts/package.mjs",
+    "setup:model": "python scripts/setup_model.py",
+    "build:worker": "node scripts/build-worker.mjs",
+    "test:corpus-playback": "node --import tsx scripts/corpus-playback.mjs",
+    "test:speed": "node scripts/speed-continuity-desktop.mjs"
+  },
+  "dependencies": {
+    "@coderline/alphatab": "1.8.4",
+    "@lucide/vue": "^1.55.0",
+    "pdfjs-dist": "6.2.108",
+    "vue": "^3.5.22"
+  },
+  "devDependencies": {
+    "@coderline/alphatab-vite": "1.8.4",
+    "@types/node": "^22.18.0",
+    "@vitejs/plugin-vue": "^6.0.1",
+    "electron": "44.7.0",
+    "playwright": "^1.56.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.9",
+    "vue-tsc": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

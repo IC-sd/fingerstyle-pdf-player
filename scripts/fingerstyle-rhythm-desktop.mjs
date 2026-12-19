@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { midi } from '@coderline/alphatab';
+import { _electron as electron } from 'playwright';
+import { prepareAudition } from '../src/audition.ts';
+import { buildScore } from '../src/music.ts';
+import { buildGuitarMidi } from '../src/guitar-audio.ts';
+
+const output = path.resolve('test-results/score-playback');
+const appRoot = path.resolve('release/弦间/resources/app');
+const executablePath = path.resolve('release/弦间/弦间.exe');
+const corpus = 'D:/yingyong/吉他';
+const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
+await mkdir(output, { recursive: true });
+const run = await mkdtemp(path.join(output, 'desktop-'));
+const libraryDir = process.env.GUITAR_PLAYBACK_LIBRARY || path.join(run, 'library');
+const { Library } = createRequire(import.meta.url)(path.join(appRoot, 'electron/library.cjs'));
+const library = new Library(appRoot, libraryDir);
+await library.init();
+const cache = path.resolve('test-results/playback-corpus/final-cache/.ocr');
+try { if (!process.env.GUITAR_PLAYBACK_LIBRARY) await cp(cache, path.join(libraryDir, '.ocr'), { recursive: true }); }
+catch (error) { if (error.code !== 'ENOENT') throw error; }
+process.env.GUITAR_PYTHON = 'Z:/missing-python/python.exe';
+const names = await readdir(corpus);
+const docs = [];
+const report = {
+  version: JSON.parse(await readFile(path.join(appRoot, 'package.json'), 'utf8')).version,
+  workerSha256: await digest(path.join(appRoot, 'backend/recognizer/recognizer.exe')),
+  frontendSha256: await digest(path.join(appRoot, 'dist/index.html')),
+  files: [],
+};
+for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野']) {
+  const name = names.find(n => n.endsWith('.pdf') && n.includes(fragment));
+  assert.ok(name, fragment);
+  const file = path.join(corpus, name);
+  const sha256 = await digest(file);
+  const { document: doc } = await library.importPdf(file);
+  assert.equal(doc.id, sha256);
+  assert.equal(await digest(file), sha256);
+  assert.equal(doc.recognizer, 'tab-omr-1.15');
+  const playback = prepareAudition(doc, doc.measures);
+  assert.equal(playback.error, '');
+  if (fragment === 'Sincerely') {
+    const section = buildScore(playback.document, playback.measures.slice(6,9));
+    assert.deepEqual(section.tracks[0].staves[0].bars.map(b => b.staff.capo), [5,2,2]);
+    assert.equal(playback.estimated.length,0);
+  }
+  if (fragment === '愿与愁') {
+    const held = doc.measures[60].beats[0];
+    assert.equal(held.duration,4);
+    assert.equal(held.notes[0].tie,true);
+  }
+  if (fragment === '静悄悄') assert.deepEqual(doc.tuning,[63,58,53,51,43,36]);
+  if (fragment === '撒野') assert.deepEqual(doc.measures[46].beats.map(b => b.duration), Array(12).fill(1/3));
+  if (fragment === 'Call You Tonight') {
+    assert.ok(!playback.estimated.some(n => [1,2,3,6].includes(n)));
+    const score = buildScore(playback.document, playback.measures.slice(0, 3));
+    assert.deepEqual(score.masterBars.map(b => b.calculateDuration()), [1920,3840,3840]);
+    const events = buildGuitarMidi(score).events;
+    const attacks = events.filter(e => e instanceof midi.NoteOnEvent);
+    const secondString = attacks.filter(e => e.channel === 2 && e.tick >= 4320 && e.tick < 4800);
+    // At 4560 the printed sixteenth sustains the earlier fret. The following
+    // grace starts just before the main attack on the fourth beat.
+    assert.deepEqual(secondString.map(e => [e.tick, e.noteKey]), [[4320,61],[4680,60]]);
+    const slide = events.filter(e => e.channel === 2 && e.noteKey === 63 && e instanceof midi.NoteBendEvent && e.tick >= 9000 && e.tick <= 9120);
+    assert.ok(slide.length > 2 && slide[0].value < slide.at(-1).value);
+    assert.ok(slide.every((e,i) => i === 0 || e.value >= slide[i-1].value));
+    assert.deepEqual(attacks.filter(e => e.channel === 2 && e.tick >= 9000).map(e => [e.tick,e.noteKey]), [[9000,63],[9120,65]]);
+    report.slide = { measure: 3, string: 2, fromFret: 3, toFret: 5, pitchBendEvents: slide.length };
+    report.opening = { pickupTicks: 1920, firstFullBarTicks: 3840,
+      attacksOnSecondString: secondString.map(e => [e.tick, e.noteKey]), tiedTick: 4560 };
+  }
+  report.files.push({ name, sha256, measures: doc.measures.length, estimated: playback.estimated });
+  docs.push(doc);
+  console.log(name, doc.measures.length, playback.estimated.length);
+}
+
+const env = { ...process.env, GUITAR_DATA_DIR: path.join(run, 'settings'), GUITAR_LIBRARY_DIR: libraryDir };
+delete env.ELECTRON_RUN_AS_NODE;
+delete env.GUITAR_DEV_URL;
+const app = await electron.launch({ executablePath, env, timeout: 45000 });
+try {
+  assert.equal(await app.evaluate(({ app }) => app.isPackaged), true);
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const button = name => page.getByRole('button', { name, exact: true });
+  for (const [index, doc] of docs.entries()) {
+    if (index) await button('乐谱库').click();
+    await page.locator('.library-item').filter({ hasText: doc.name }).click();
+    await page.getByRole('heading', { name: doc.name, exact: true }).waitFor();
+    await page.getByRole('dialog', { name: '正在识谱' }).waitFor({state:'hidden'});
+    const settings = page.getByRole('dialog', { name: '乐谱设置' });
+    if (!doc.settingsConfirmed) await settings.waitFor();
+    if (await settings.count()) await button('关闭设置').click();
+    if (await button('练习设置').getAttribute('aria-pressed') === 'false') await button('练习设置').click();
+    const end = page.getByRole('spinbutton', { name: '练习终点', exact: true });
+    assert.equal(await end.inputValue(), String(doc.measures.length));
+    if (index === 0) {
+      const pending = report.files[index].estimated;
+      const target = pending.at(-1);
+      assert.ok(pending.length > 12);
+      await button('播放').click();
+      const dialog = page.getByRole('dialog', { name: '节奏待核对' });
+      await dialog.waitFor();
+      assert.equal(await dialog.locator('.review-grid button').count(), pending.length);
+      await dialog.getByRole('button', { name: '核对第 ' + target + ' 小节', exact:true }).click();
+      await page.locator('.measure-overlay[data-measure="' + (target-1) + '"]:focus').waitFor();
+      await page.getByText('核对 / 修改音符',{exact:true}).click();
+      const editor = page.getByLabel('小节音符校正',{exact:true});
+      const original = await editor.inputValue();
+      await button('填入试听时值').click();
+      await button('还原识别结果').click();
+      assert.equal(await editor.inputValue(),original);
+      assert.equal(await end.inputValue(), String(doc.measures.length));
+      assert.deepEqual(JSON.parse(await readFile(path.join(libraryDir, doc.id+'.json'),'utf8')),doc);
+      report.reviewNavigation = {target, bars:pending.length, keptRangeAndOriginal:true};
+    }
+    const crossCapo = doc.name.includes('Sincerely');
+    const triplet = doc.name.includes('撒野');
+    const first = crossCapo ? 7 : triplet ? 47 : 1;
+    const last = crossCapo ? 8 : triplet ? 48 : index === 0 ? 3 : 2;
+    if (first > 1) {
+      const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });
+      await start.fill(String(first)); await start.blur();
+    }
+    await end.fill(String(last)); await end.blur();
+    if (crossCapo) await page.locator('.section-capos').filter({hasText:'第 8 小节换到 2 品'}).waitFor();
+    await page.waitForFunction(() => document.querySelector('.play-button')?.disabled === false);
+    await button('播放').click();
+    const estimated = report.files[index].estimated.some(n => n >= first && n <= last);
+    if (estimated) await button('按估计节奏播放').click();
+    await button('暂停').waitFor();
+    await page.waitForFunction(() => document.querySelector('.measure-overlay.playing'));
+    let audible = false;
+    for (let attempt = 0; attempt < 30 && !audible; attempt++) {
+      audible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isCurrentlyAudible());
+      if (!audible) await page.waitForTimeout(100);
+    }
+    assert.ok(audible, doc.name);
+    if (index === 0) await page.waitForFunction(() => document.querySelector('.measure-overlay.playing[data-measure="2"]'));
+    if (crossCapo) {
+      await page.locator('.measure-overlay.playing[data-measure="7"]').waitFor();
+      await page.locator('.score-meta').filter({hasText:'变调夹 2 品'}).waitFor();
+      report.capoTransition = true;
+    }
+    await button('停止').click();
+    Object.assign(report.files[index], {first, last, audibleAndHighlighted:true});
+    console.log('Verified audio:', doc.name, first, last);
+  }
+  assert.deepEqual(errors, []);
+} catch (error) {
+  const page = await app.firstWindow();
+  await page.screenshot({ path:path.join(output,'failure.png') }).catch(() => {});
+  throw error;
+} finally { await app.close(); }
+await writeFile(path.join(output, 'desktop.json'), JSON.stringify(report, null, 2));

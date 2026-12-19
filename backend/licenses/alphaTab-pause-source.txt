@@ -1,0 +1,127 @@
+alphaTab 1.8.4 - Copyright 2026 Daniel Kuschny and Contributors
+Mozilla Public License 2.0 (see package licenses/alphaTab-MPL-2.0.txt)
+Original method excerpts from alphaTab.core.mjs; reproducible local changes are
+in scripts/alphatab-worklet-patch.mjs (patchPausePosition).
+Sources: https://github.com/CoderLine/alphaTab/blob/v1.8.4/packages/alphatab/src/synth/AlphaSynthBase.ts
+https://github.com/CoderLine/alphaTab/blob/v1.8.4/packages/alphatab/src/AlphaTabApiBase.ts
+https://github.com/CoderLine/alphaTab/blob/v1.8.4/packages/alphatab/src/synth/MidiFileSequencer.ts
+
+class AlphaSynthBase {
+	checkForFinish() {
+		let startTick = 0;
+		let endTick = 0;
+		if (this.playbackRange && this.sequencer.isPlayingMain) {
+			startTick = this.playbackRange.startTick;
+			endTick = this.playbackRange.endTick;
+		} else endTick = this.sequencer.currentEndTick;
+		if (this._tickPosition >= endTick) {
+			if (this._notPlayedSamples <= 0) {
+				this._notPlayedSamples = 0;
+				if (this.sequencer.isPlayingCountIn) {
+					Logger.debug("AlphaSynth", "Finished playback (count-in)");
+					this.sequencer.resetCountIn();
+					this.timePosition = this.sequencer.currentTime;
+					this._playInternal();
+					this.output.resetSamples();
+				} else if (this.sequencer.isPlayingOneTimeMidi) {
+					Logger.debug("AlphaSynth", "Finished playback (one time)");
+					this.output.resetSamples();
+					this.state = PlayerState.Paused;
+					this._stopOneTimeMidi();
+				} else if (this.isLooping) {
+					Logger.debug("AlphaSynth", "Finished playback (main looping)");
+					this.finished.trigger();
+					this.tickPosition = startTick;
+					this._synthStopping = false;
+				} else if (this.synthesizer.activeVoiceCount > 0) {
+					if (!this._synthStopping) {
+						Logger.debug("AlphaSynth", "Signaling synth to stop all voices (all samples played)");
+						this.synthesizer.noteOffAll(true);
+						this._synthStopping = true;
+					}
+				} else {
+					this._synthStopping = false;
+					Logger.debug("AlphaSynth", "Finished playback (main)");
+					this.finished.trigger();
+					this.stop();
+				}
+			} else if (!this._synthStopping) {
+				Logger.debug("AlphaSynth", "Signaling synth to stop all voices (not all samples played)");
+				this.synthesizer.noteOffAll(true);
+				this._synthStopping = true;
+			}
+		}
+	}
+	updatePlaybackSpeed(value) {
+		const oldSpeed = this.sequencer.playbackSpeed;
+		this.sequencer.playbackSpeed = value;
+		this.timePosition = this.timePosition * (oldSpeed / value);
+	}
+	pause() {
+		if (this.state === PlayerState.Paused || !this._isMidiLoaded) return;
+		Logger.debug("AlphaSynth", "Pausing playback");
+		this.state = PlayerState.Paused;
+		this.stateChanged.trigger(new PlayerStateChangedEventArgs(this.state, false));
+		this.output.pause();
+		this.synthesizer.noteOffAll(false);
+	}
+	_onSamplesPlayed(sampleCount) {
+		if (sampleCount === 0) return;
+		const playedMillis = sampleCount / this.synthesizer.outSampleRate * 1e3;
+		this._notPlayedSamples -= sampleCount * SynthConstants.AudioChannels;
+		this.updateTimePosition(this._timePosition + playedMillis, false);
+		this.checkForFinish();
+	}
+}
+
+class AlphaTabApiBase {
+	_onPlayerStateChanged(e) {
+		if (this._isDestroyed) return;
+		if (!e.stopped && e.state === PlayerState.Paused) {
+			const currentBeat = this._currentBeat;
+			const tickCache = this._tickCache;
+			if (currentBeat && tickCache) {
+				this._player.tickPosition = tickCache.getBeatStart(currentBeat.beat);
+				this.scrollToCursor();
+			}
+		}
+		this.uiFacade.triggerEvent(this.container, "playerStateChanged", e);
+	}
+}
+
+class MidiFileSequencer {
+	mainSeek(timePosition) {
+		timePosition *= this.playbackSpeed;
+		if (this.mainPlaybackRange) {
+			if (timePosition < this._mainState.playbackRangeStartTime) timePosition = this._mainState.playbackRangeStartTime;
+			else if (timePosition > this._mainState.playbackRangeEndTime) timePosition = this._mainState.playbackRangeEndTime;
+		}
+		if (timePosition > this._mainState.currentTime) this._mainSilentProcess(timePosition - this._mainState.currentTime);
+		else if (timePosition < this._mainState.currentTime) {
+			this._mainState.currentTime = 0;
+			this._mainState.eventIndex = 0;
+			this._mainState.syncPointIndex = 0;
+			this._mainState.tempoChangeIndex = 0;
+			this._mainState.currentTempo = this._mainState.tempoChanges[0].bpm;
+			this._mainState.syncPointTempo = this._mainState.syncPoints.length > 0 ? this._mainState.syncPoints[0].syncBpm : this._mainState.currentTempo;
+			if (this.isPlayingMain) {
+				const metronomeVolume = this._synthesizer.metronomeVolume;
+				this._synthesizer.noteOffAll(true);
+				this._synthesizer.resetSoft();
+				this._synthesizer.setupMetronomeChannel(this.metronomeChannel, metronomeVolume);
+			}
+			this._mainSilentProcess(timePosition);
+		}
+	}
+	_mainSilentProcess(milliseconds) {
+		if (milliseconds <= 0) return;
+		const start = Date.now();
+		const finalTime = this._mainState.currentTime + milliseconds;
+		if (this.isPlayingMain) {
+			while (this._mainState.currentTime < finalTime) if (this._fillMidiEventQueueLimited(finalTime - this._mainState.currentTime)) this._synthesizer.synthesizeSilent(SynthConstants.MicroBufferSize);
+		}
+		this._mainState.currentTime = finalTime;
+		const duration = Date.now() - start;
+		Logger.debug("Sequencer", `Silent seek finished in ${duration}ms (main)`);
+	}
+}

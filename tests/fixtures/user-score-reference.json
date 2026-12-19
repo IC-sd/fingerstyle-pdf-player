@@ -1,0 +1,2228 @@
+{
+  "date": "2026-10-18",
+  "scope": "Selected passages, not whole-song accuracy. Full cases check beat grouping and rhythm; printed-notes cases check only visible fret columns.",
+  "linkCases": [
+    {
+      "fileName": "(无水印)《Refrain》指弹改编&制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "f0e8ea96b6b1fa1bb58258d9e7f6cf147ff7334fb8cca90e1cd58497104034a4",
+      "measure": 9,
+      "beat": 0,
+      "string": 3,
+      "fret": 2,
+      "tie": true,
+      "basis": "Hand checked bar 8 outgoing and bar 9 incoming arcs at a staff wrap; see gap-probes/refrain-bar8-staff.png and refrain-bar9-staff.png."
+    },
+    {
+      "fileName": "(无水印)《Refrain》指弹改编&制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "f0e8ea96b6b1fa1bb58258d9e7f6cf147ff7334fb8cca90e1cd58497104034a4",
+      "measure": 17,
+      "beat": 0,
+      "string": 3,
+      "fret": 2,
+      "tie": true,
+      "basis": "Hand checked both arcs in gap-probes/refrain-bar16-staff.png and refrain-bar17-staff.png."
+    },
+    {
+      "fileName": "(无水印)《Refrain》指弹改编&制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "f0e8ea96b6b1fa1bb58258d9e7f6cf147ff7334fb8cca90e1cd58497104034a4",
+      "measure": 45,
+      "beat": 0,
+      "string": 3,
+      "fret": 2,
+      "tie": true,
+      "basis": "Hand checked both arcs across page 3 to 4 in gap-probes/refrain-bar44-staff.png and refrain-bar45-staff.png."
+    }
+  ],
+  "cases": [
+    {
+      "fileName": "晴天-小鑫哥改编.pdf",
+      "sourceSha256": "32d98e85f2305786d855c2bf72c20f8549687a1df2b34b8950bce52a9f8f0f84",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "晴天-小鑫哥改编.pdf",
+      "sourceSha256": "32d98e85f2305786d855c2bf72c20f8549687a1df2b34b8950bce52a9f8f0f84",
+      "measure": 2,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        1,
+        0.5,
+        0.5,
+        1,
+        1
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "晴天-小鑫哥改编.pdf",
+      "sourceSha256": "32d98e85f2305786d855c2bf72c20f8549687a1df2b34b8950bce52a9f8f0f84",
+      "measure": 3,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "(无水印)《Refrain》指弹改编&制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "f0e8ea96b6b1fa1bb58258d9e7f6cf147ff7334fb8cca90e1cd58497104034a4",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.25,
+        0.25,
+        0.25,
+        0.25
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "(无水印)《Refrain》指弹改编&制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "f0e8ea96b6b1fa1bb58258d9e7f6cf147ff7334fb8cca90e1cd58497104034a4",
+      "measure": 2,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.25,
+        0.25,
+        0.25,
+        0.25
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "(无水印)《Sacred+play+secret+place》指弹改编&制谱by超级桂花糕.pdf",
+      "sourceSha256": "5726edc8be7a99be785dec807dc23c000aaa8ca6ff468c4dc017c8a2326d70d3",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            3,
+            0
+          ],
+          [
+            4,
+            2
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            4
+          ],
+          [
+            5,
+            5
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "(无水印)《Sacred+play+secret+place》指弹改编&制谱by超级桂花糕.pdf",
+      "sourceSha256": "5726edc8be7a99be785dec807dc23c000aaa8ca6ff468c4dc017c8a2326d70d3",
+      "measure": 5,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            4,
+            0
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ],
+          [
+            5,
+            5
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ],
+        [
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 2,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            4
+          ],
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            4
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "(无水印)《老人と海 》指弹完整版 改编＆制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "2ee84a1a426cbacef7ccd7827a5c7ec7639b5864420a0691cf9c9bbf5db66094",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            3,
+            11
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            11
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            11
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            11
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            11
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "(无水印)《老人と海 》指弹完整版 改编＆制谱by超级桂花糕(2).pdf",
+      "sourceSha256": "2ee84a1a426cbacef7ccd7827a5c7ec7639b5864420a0691cf9c9bbf5db66094",
+      "measure": 2,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            9
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ],
+          [
+            4,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "《Amnesia》指弹完整版 改编&制谱by超级桂花糕_edited.pdf",
+      "sourceSha256": "2b1e8f1409b2feeba1fbfe080ab909d6a8ef172e4b0aa11104c33d0bb712b41b",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            1,
+            2
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            4
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.75,
+        0.25,
+        0.5,
+        0.5,
+        0.5,
+        0.25,
+        0.25,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "《Flower Dance》指弹完整版 扒谱&制谱by超级桂花糕.pdf",
+      "sourceSha256": "830f83365086ed9893730ffac00f375c634e1e662a1810e504875fceb3bc9fcb",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            0
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "《Flower Dance》指弹完整版 扒谱&制谱by超级桂花糕.pdf",
+      "sourceSha256": "830f83365086ed9893730ffac00f375c634e1e662a1810e504875fceb3bc9fcb",
+      "measure": 4,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "拼凑的断音.pdf",
+      "sourceSha256": "990ddc73b4c871f3a660b5a28d03ae39967918ad11bb9427f9544626dba0f5a5",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [],
+        [],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        1,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "拼凑的断音.pdf",
+      "sourceSha256": "990ddc73b4c871f3a660b5a28d03ae39967918ad11bb9427f9544626dba0f5a5",
+      "measure": 2,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            0
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [],
+        [],
+        [
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [],
+        [],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "existing hand-read visual reference"
+    },
+    {
+      "fileName": "《Cry For Me》指弹改编&制谱by超级桂花糕（无水印）(1).pdf",
+      "sourceSha256": "0c8e5b4d691b4741d7fdbb0b5e02cb920b65fc5c67dca1623c6373f87f5fc787",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            0
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.25,
+        0.25,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "basis": "hand-read 2026-10-18, gap-probes/score-09-row1.png"
+    },
+    {
+      "fileName": "《The Way I Still Love You》完整版指弹版 改编＆制谱by超级桂花糕 .pdf",
+      "sourceSha256": "f9066a4a88c26cf3f181858689913f581a5211f85c55b5329c736431725068a9",
+      "measure": 1,
+      "mode": "printed-notes",
+      "notes": [
+        [
+          [
+            1,
+            2
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": null,
+      "basis": "hand-read 2026-10-18; first chord rechecked at source pixel scale: string 1 fret 2 and string 5 fret 3 only; printed fret columns, no rhythm claim"
+    },
+    {
+      "fileName": "《Call+of+Silence》指弹版+改编＆制谱by超级桂花糕#1.png.pdf",
+      "sourceSha256": "b3c6fc44c68536b94d7fc6543792d940550e476f32d4766241c0eea5d1282698",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.5,
+        0.25,
+        0.25,
+        0.5,
+        0.25
+      ],
+      "basis": "Hand read from playability/call-first-row.png: includes unnumbered tied stems and small grace 7 before 8."
+    },
+    {
+      "fileName": "《Call+of+Silence》指弹版+改编＆制谱by超级桂花糕#1.png.pdf",
+      "sourceSha256": "b3c6fc44c68536b94d7fc6543792d940550e476f32d4766241c0eea5d1282698",
+      "measure": 2,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            8
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            7
+          ]
+        ],
+        [
+          [
+            6,
+            7
+          ],
+          [
+            1,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            7
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        0.25,
+        0.5,
+        0.25,
+        0.25,
+        0.5,
+        0.25,
+        0,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.5,
+        0.5
+      ],
+      "basis": "Hand read from playability/call-first-row.png: includes unnumbered tied stems and small grace 7 before 8."
+    },
+    {
+      "fileName": "(无水印)《The truth that you leave》指弹改编&制谱by超级豆腐酿(1).pdf",
+      "sourceSha256": "444bd216f0a5ecf62e4e0903a959f23401499abe1a894a5a0619152a3a23a494",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            5,
+            3
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "annotation": "2026-10-19 原谱逐拍目视核对；The truth 空符干延音，Mr. Broken Heart 四组十六分音符。X 在音高字段用 fret=0，另由回归测试验证 dead。"
+    },
+    {
+      "fileName": "《Mr. Broken Heart》指弹完整版 改编＆制谱by超级桂花糕.pdf",
+      "sourceSha256": "e157834f52b487f6b39b179cebc6b95f2c2622b798e7298cf72fba2ed7190416",
+      "measure": 1,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            4,
+            4
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            4
+          ]
+        ],
+        [
+          [
+            5,
+            0
+          ],
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            4
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            4
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            4
+          ],
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25,
+        0.25
+      ],
+      "annotation": "2026-10-19 原谱逐拍目视核对；The truth 空符干延音，Mr. Broken Heart 四组十六分音符。X 在音高字段用 fret=0，另由回归测试验证 dead。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 31,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            0
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        2,
+        2
+      ],
+      "basis": "2026-10-21 手工目视核对原PDF第2页第31小节，两个封闭圈框和弦各为二分音符；test-results/house-rhythm-review/bar-31.png。期望音符及时值未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 86,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            3,
+            2
+          ],
+          [
+            5,
+            0
+          ]
+        ]
+      ],
+      "durations": [
+        4
+      ],
+      "basis": "2026-10-21 手工目视核对；原PDF第4页闭合圈框、无符干的全音符和弦。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 88,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ]
+        ],
+        [
+          [
+            1,
+            7
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ]
+        ]
+      ],
+      "durations": [
+        2,
+        0,
+        1,
+        0.5,
+        0.5
+      ],
+      "basis": "2026-10-21 手工目视核对；原PDF第4页单音圈框半音符及5到7滑音的拍前装饰音。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 85,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            1,
+            5
+          ],
+          [
+            6,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        4
+      ],
+      "basis": "2026-10-21 手工目视核对原PDF第4页第85小节：闭合长圈、无符干的全音符和弦，小节编号85不是符干。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 52,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            5
+          ],
+          [
+            5,
+            2
+          ]
+        ]
+      ],
+      "durations": [
+        4
+      ],
+      "basis": "2026-10-21 由原谱印刷符号与上下文手工目视读取；原PDF第3页，51的圈框全音符和弦以跨行双弧连入52的括号(5)/(2)，整小节没有独立符干，延续全小节。2弦5品人工泛音音色继承51的AH17；品位仍记5。 对照图在test-results/house-final-gap/。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 87,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ]
+        ],
+        [
+          [
+            1,
+            5
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        2
+      ],
+      "basis": "2026-10-21 由原谱印刷符号与上下文手工目视读取；原PDF第4页，前两组八分音符、第三/四组八分音符相连，末尾短符干二分音符；第一弦5品AH17经两条短弧延续至第4/5组，无重拨。 对照图在test-results/house-final-gap/。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 91,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        0.5,
+        0.5,
+        1,
+        2
+      ],
+      "basis": "2026-10-21 由原谱印刷符号与上下文手工目视读取；原PDF第5页首行，低音5弦2品与2弦3品为一对八分音符，后接空四分符干和短二分符干；两条弧保持2弦3品，末音长弧跨入92。 对照图在test-results/house-final-gap/。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 92,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        2,
+        1,
+        1
+      ],
+      "basis": "2026-10-21 由原谱印刷符号与上下文手工目视读取；原PDF第5页首行，括号(3)下短符干为二分音符，第二个无品位符干为四分音符；末尾3品长符干为四分音符重新拨弦。首两组继承91的第二弦3品。 对照图在test-results/house-final-gap/。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "（无水印）《I+Really+Want+to+Stay+at+Your+House》指弹改编&制谱b.pdf",
+      "sourceSha256": "cb2d6c08a1eafad77f3f699d5fba574992b70bcd8b5f8d46adfa99eae2fb584f",
+      "measure": 109,
+      "mode": "full",
+      "notes": [
+        [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": [
+        4
+      ],
+      "basis": "2026-10-21 由原谱印刷符号与上下文手工目视读取；原PDF第5页，108的1弦0/2弦3和弦跨行连入109括号(0)/(3)，109全小节无符干；双长弧继续连入110，故109为整小节全音符延续。108的死音X不延续。 对照图在test-results/house-final-gap/。期望未从识谱输出生成。"
+    },
+    {
+      "fileName": "《Amnesia》指弹完整版 改编&制谱by超级桂花糕_edited.pdf",
+      "sourceSha256": "2b1e8f1409b2feeba1fbfe080ab909d6a8ef172e4b0aa11104c33d0bb712b41b",
+      "measure": 4,
+      "mode": "printed-notes",
+      "notes": [
+        [
+          [
+            2,
+            7
+          ],
+          [
+            6,
+            7
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ]
+        ],
+        [
+          [
+            2,
+            7
+          ]
+        ],
+        [
+          [
+            2,
+            7
+          ],
+          [
+            6,
+            7
+          ]
+        ],
+        [
+          [
+            3,
+            7
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ],
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          [
+            2,
+            3
+          ]
+        ]
+      ],
+      "durations": null,
+      "basis": "Hand-read original printed fret columns; excludes the empty continuation stem. Harmonic touch values and missing timing are checked separately in test_attached_curves.py."
+    },
+    {
+      "fileName": "《静悄悄》完整指弹&制谱by超级桂花糕#1.png(1).pdf",
+      "sourceSha256": "012b416dffab2006958b0f6c485cf42f159c14be95a07a687c04567fcc1d6320",
+      "measure": 7,
+      "mode": "printed-notes",
+      "notes": [
+        [
+          [
+            3,
+            0
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            2
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            5,
+            3
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ],
+          [
+            6,
+            3
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ],
+        [
+          [
+            6,
+            2
+          ]
+        ],
+        [
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          [
+            3,
+            0
+          ]
+        ]
+      ],
+      "durations": null,
+      "basis": "Hand-read original source crop upstream-comparison/quiet-7.png. App region 7 is printed bar 6; checks visible note columns including small slide/hammer digits, without claiming complete rhythm."
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+alphaTab 1.8.4 - Copyright 2026 Daniel Kuschny and Contributors
+Mozilla Public License 2.0 (see package licenses/alphaTab-MPL-2.0.txt)
+Original class excerpt from alphaTab.core.mjs; local build transformation is in scripts/alphatab-worklet-patch.mjs.
+Source: https://github.com/CoderLine/alphaTab/tree/v1.8.4/packages/alphatab/src/platform/javascript
+
+class AlphaSynthAudioWorkletOutput extends AlphaSynthWebAudioOutputBase {
+	_worklet = null;
+	_bufferTimeInMilliseconds = 0;
+	_settings;
+	_boundHandleMessage;
+	_pendingEvents;
+	constructor(settings) {
+		super();
+		this._settings = settings;
+		this._boundHandleMessage = (e) => this._handleMessage(e);
+	}
+	open(bufferTimeInMilliseconds) {
+		super.open(bufferTimeInMilliseconds);
+		this._bufferTimeInMilliseconds = bufferTimeInMilliseconds;
+		this.onReady();
+	}
+	play() {
+		super.play();
+		const ctx = this.context;
+		if (this._pendingEvents) this._pendingEvents = void 0;
+		BrowserUiFacade.createAlphaSynthAudioWorklet(ctx, this._settings).then(() => {
+			this._worklet = new AudioWorkletNode(ctx, "alphatab", {
+				numberOfOutputs: 1,
+				outputChannelCount: [2],
+				processorOptions: { bufferTimeInMilliseconds: this._bufferTimeInMilliseconds }
+			});
+			this._worklet.port.addEventListener("message", this._boundHandleMessage);
+			this._worklet.port.start();
+			this.source.connect(this._worklet);
+			this.source.start(0);
+			this._worklet.connect(ctx.destination);
+			const pending = this._pendingEvents;
+			if (pending) {
+				for (const e of pending) this._worklet.port.postMessage(e);
+				this._pendingEvents = void 0;
+			}
+		}, (reason) => {
+			Logger.error("WebAudio", `Audio Worklet creation failed: reason=${reason}`);
+		});
+	}
+	_handleMessage(e) {
+		const data = e.data;
+		switch (data.cmd) {
+			case "alphaSynth.output.samplesPlayed":
+				this.onSamplesPlayed(data.samples);
+				break;
+			case "alphaSynth.output.sampleRequest":
+				this.onSampleRequest();
+				break;
+		}
+	}
+	pause() {
+		super.pause();
+		if (this._worklet) {
+			this._worklet.port.postMessage({ cmd: "alphaSynth.output.stop" });
+			this._worklet.port.removeEventListener("message", this._boundHandleMessage);
+			this._worklet.disconnect();
+		}
+		this._worklet = null;
+		this._pendingEvents = void 0;
+	}
+	_postWorkerMessage(message) {
+		const worklet = this._worklet;
+		if (worklet) worklet.port.postMessage(message);
+		else {
+			this._pendingEvents ??= [];
+			this._pendingEvents.push(message);
+		}
+	}
+	addSamples(f) {
+		this._postWorkerMessage({
+			cmd: "alphaSynth.output.addSamples",
+			samples: Environment.prepareForPostMessage(f)
+		});
+	}
+	resetSamples() {
+		this._postWorkerMessage({ cmd: "alphaSynth.output.resetSamples" });
+	}
+}
