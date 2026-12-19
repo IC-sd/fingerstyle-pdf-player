@@ -32,7 +32,7 @@ const report = {
   frontendSha256: await digest(path.join(appRoot, 'dist/index.html')),
   files: [],
 };
-for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火']) {
+for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症']) {
   const name = names.find(n => n.endsWith('.pdf') && n.includes(fragment));
   assert.ok(name, fragment);
   const file = path.join(corpus, name);
@@ -40,9 +40,33 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   const { document: doc } = await library.importPdf(file);
   assert.equal(doc.id, sha256);
   assert.equal(await digest(file), sha256);
-  assert.equal(doc.recognizer, 'tab-omr-1.16');
+  assert.equal(doc.recognizer, 'tab-omr-1.17');
   const playback = prepareAudition(doc, doc.measures);
   assert.equal(playback.error, '');
+  const auditionBar = number => {
+    const score = buildScore(playback.document, [playback.measures[number-1]]);
+    const events = buildGuitarMidi(score).events;
+    const attacks = events.filter(e=>e instanceof midi.NoteOnEvent);
+    return { ticks:score.masterBars[0].calculateDuration(), attacks, events };
+  };
+  if (fragment === 'Insomnia失眠症') {
+    assert.deepEqual(playback.estimated, []);
+    const intro = auditionBar(1);
+    assert.deepEqual(intro.attacks.map(a=>a.noteKey),[47,59,65,66,47,59,65,66]);
+    assert.ok(intro.attacks[2].noteVelocity < intro.attacks[3].noteVelocity);
+    const pair = auditionBar(3);
+    const slides = [1,3].map(track=>pair.events.filter(e=>e instanceof midi.NoteBendEvent &&
+      e.track===track && e.tick>=2880 && e.tick<3360));
+    assert.ok(slides.every(group=>group.length>2));
+    assert.ok(slides[0].at(-1).value > slides[0][0].value && slides[1].at(-1).value < slides[1][0].value);
+    const hold = auditionBar(84);
+    assert.deepEqual(hold.attacks.filter(a=>a.track===1).map(a=>a.tick),[480,2880,3360]);
+    const ending = auditionBar(105);
+    assert.equal(ending.ticks,3840);
+    const arpeggio = ending.attacks.map(a=>[a.tick,a.noteKey]);
+    assert.deepEqual(arpeggio,[[0,47],[30,51],[60,54],[90,59],[120,65]]);
+    report.insomnia = { arpeggio, slideEvents: slides.map(group=>group.length), tapVelocity:intro.attacks[2].noteVelocity };
+  }
   if (fragment === 'Sincerely') {
     const section = buildScore(playback.document, playback.measures.slice(6,9));
     assert.deepEqual(section.tracks[0].staves[0].bars.map(b => b.staff.capo), [5,2,2]);
@@ -76,7 +100,16 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   if (fragment === '静悄悄') assert.deepEqual(doc.tuning,[63,58,53,51,43,36]);
   if (fragment === '撒野') assert.deepEqual(doc.measures[46].beats.map(b => b.duration), Array(12).fill(1/3));
   if (fragment === 'Call You Tonight') {
-    assert.ok(!playback.estimated.some(n => [1,2,3,6].includes(n)));
+    assert.deepEqual(playback.estimated, []);
+    const phrase = auditionBar(7).attacks.filter(a=>a.track===1).slice(0,3);
+    assert.deepEqual(phrase.map(a=>[a.tick,a.noteKey]),[[0,63],[240,61],[480,63]]);
+    assert.ok(phrase[0].noteVelocity > phrase[1].noteVelocity && phrase[1].noteVelocity === phrase[2].noteVelocity);
+    const harmonic = auditionBar(82).attacks.filter(a=>a.track===1);
+    assert.deepEqual(harmonic.map(a=>[a.tick,a.noteKey]),[[1440,60],[2400,61],[2880,77]]);
+    const ending = auditionBar(105);
+    assert.equal(ending.ticks,240);
+    assert.deepEqual(ending.attacks.map(a=>a.noteKey),[58]);
+    report.tonight = { endingTicks:ending.ticks, harmonicKey:harmonic.at(-1).noteKey, velocities:phrase.map(a=>a.noteVelocity) };
     const score = buildScore(playback.document, playback.measures.slice(0, 3));
     assert.deepEqual(score.masterBars.map(b => b.calculateDuration()), [1920,3840,3840]);
     const events = buildGuitarMidi(score).events;
@@ -108,6 +141,14 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const button = name => page.getByRole('button', { name, exact: true });
+  async function checkAudio(range) {
+    let audible = false;
+    for (let attempt = 0; attempt < 30 && !audible; attempt++) {
+      audible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isCurrentlyAudible());
+      if (!audible) await page.waitForTimeout(100);
+    }
+    assert.ok(audible, range);
+  }
   for (const [index, doc] of docs.entries()) {
     if (index) await button('乐谱库').click();
     await page.locator('.library-item').filter({ hasText: doc.name }).click();
@@ -119,10 +160,10 @@ try {
     if (await button('练习设置').getAttribute('aria-pressed') === 'false') await button('练习设置').click();
     const end = page.getByRole('spinbutton', { name: '练习终点', exact: true });
     assert.equal(await end.inputValue(), String(doc.measures.length));
-    if (index === 0) {
+    if (!report.reviewNavigation && report.files[index].estimated.length) {
       const pending = report.files[index].estimated;
       const target = pending.at(-1);
-      assert.ok(pending.length > 12);
+      assert.ok(target > 0);
       await button('播放').click();
       const dialog = page.getByRole('dialog', { name: '节奏待核对' });
       await dialog.waitFor();
@@ -155,12 +196,7 @@ try {
     if (estimated) await button('按估计节奏播放').click();
     await button('暂停').waitFor();
     await page.waitForFunction(() => document.querySelector('.measure-overlay.playing'));
-    let audible = false;
-    for (let attempt = 0; attempt < 30 && !audible; attempt++) {
-      audible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isCurrentlyAudible());
-      if (!audible) await page.waitForTimeout(100);
-    }
-    assert.ok(audible, doc.name);
+    await checkAudio(doc.name);
     if (index === 0) await page.waitForFunction(() => document.querySelector('.measure-overlay.playing[data-measure="2"]'));
     if (crossCapo) {
       await page.locator('.measure-overlay.playing[data-measure="7"]').waitFor();
@@ -169,6 +205,19 @@ try {
     }
     await button('停止').click();
     Object.assign(report.files[index], {first, last, audibleAndHighlighted:true});
+    // Exercise the actual corrected phrases as well as the opening.
+    if (doc.name.includes('Call You Tonight') || doc.name.includes('Insomnia')) {
+      const from = doc.name.includes('Insomnia') ? 3 : 7;
+      const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });
+      await end.fill(String(from+1)); await end.blur();
+      await start.fill(String(from)); await start.blur();
+      await button('播放').click();
+      await page.locator('.measure-overlay.playing[data-measure="'+(from-1)+'"]').waitFor();
+      await checkAudio(doc.name+' '+from);
+      await page.locator('.measure-overlay.playing[data-measure="'+from+'"]').waitFor();
+      await button('停止').click();
+      report.files[index].techniqueRange = [from,from+1];
+    }
     console.log('Verified audio:', doc.name, first, last);
   }
   assert.deepEqual(errors, []);

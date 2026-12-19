@@ -2,7 +2,7 @@ import type { Box, LayoutEdit, Measure, ScoreDocument } from './types';
 
 function blank(measure: Measure, bbox: Box): Measure {
   return { ...measure, id: `manual-${crypto.randomUUID()}`, bbox, beats: [], voices: undefined, status: 'review', confirmed: false,
-    source: 'manual', evidence: undefined, unresolved: [], scaleCheck: undefined, staffGeometry: undefined, repeatStart: undefined, repeatEnd: undefined, endings: undefined, pickup: undefined,
+    source: 'manual', evidence: undefined, unresolved: [], scaleCheck: undefined, staffGeometry: undefined, repeatStart: undefined, repeatEnd: undefined, endings: undefined, pickup: undefined, shortEnding: undefined,
     navigation: undefined, segno: undefined, coda: undefined, fine: undefined, toCoda: undefined,
     issues: ['边界已修改，请按原谱填写音符与节奏后确认'] };
 }

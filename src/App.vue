@@ -499,7 +499,7 @@ function populateEditor(measure?: Measure) {
   editorRepeatStart.value = Boolean(measure?.repeatStart);
   editorRepeatEnd.value = measure?.repeatEnd || 0;
   editorEndings.value = measure?.endings?.join(',') || '';
-  editorPickup.value = Boolean(measure?.pickup);
+  editorPickup.value = Boolean(measure?.pickup || measure?.shortEnding);
   const jump = document.value?.jumps?.find(j => j.fromId === measure?.id);
   editorJump.value = jump ? (document.value!.measures.findIndex(m => m.id === jump.toId) + 1) : 0;
   editorJumpTimes.value = jump?.times || 1;
@@ -518,13 +518,14 @@ function applyEditor() {
     const totals = [beats, ...voices].map(v => v.reduce((s, b) => s + b.duration, 0)).join(' / ');
     if (!Number.isInteger(editorMeter.value[0]) || editorMeter.value[0] < 1 || editorMeter.value[0] > 12) throw new Error('拍号分子应为 1–12 的整数');
     for (const voice of [beats, ...voices]) for (const beat of voice) beat.rhythmEvidence = { state: 'manual', detail: '手动填写并确认时值', checked: true };
-    const updated: Measure = { ...measure, meter: [...editorMeter.value], beats, voices, confirmed: true, pickup: editorPickup.value, unresolved: [] };
+    const updated: Measure = { ...measure, meter: [...editorMeter.value], beats, voices, confirmed: true, pickup: editorPickup.value && !measure.shortEnding, shortEnding: editorPickup.value && measure.shortEnding, unresolved: [] };
     if (!measurePlayable(updated)) throw new Error(`各声部时值合计 ${totals} 拍，请分别按 ${editorMeter.value[0]}/${editorMeter.value[1]} 补齐，且同弦不能同时出现两个音。`);
     measure.beats = beats;
     measure.voices = voices.length ? voices : undefined;
     measure.source = 'manual';
     measure.meter = updated.meter;
     measure.pickup = updated.pickup;
+    measure.shortEnding = updated.shortEnding;
     measure.confirmed = true;
     measure.issues = [];
     measure.unresolved = [];
@@ -683,7 +684,7 @@ function applyStructure() {
     if (endings.some(v => !Number.isInteger(v) || v < 1 || v > 8)) throw new Error('结尾编号用逗号分隔，范围 1–8');
     if (!Number.isInteger(editorJump.value) || editorJump.value < 0 || editorJump.value > document.value.measures.length) throw new Error('跳转目标小节超出范围');
     if (!Number.isInteger(editorJumpTimes.value) || editorJumpTimes.value < 1 || editorJumpTimes.value > 8) throw new Error('跳转次数应为 1–8');
-    Object.assign(measure, { tempo: editorTempo.value || undefined, capo: editorCapo.value < 0 ? undefined : editorCapo.value, repeatStart: editorRepeatStart.value, repeatEnd: editorRepeatEnd.value || undefined, endings, pickup: editorPickup.value });
+    Object.assign(measure, { tempo: editorTempo.value || undefined, capo: editorCapo.value < 0 ? undefined : editorCapo.value, repeatStart: editorRepeatStart.value, repeatEnd: editorRepeatEnd.value || undefined, endings, pickup: editorPickup.value && !measure.shortEnding, shortEnding: editorPickup.value && measure.shortEnding });
     Object.assign(measure, { segno: editorSegno.value, coda: editorCoda.value, fine: editorFine.value, toCoda: editorToCoda.value,
       navigation: editorNavigation.value ? { kind: editorNavigation.value, ending: editorNavigationEnding.value } : undefined });
     document.value.jumps = document.value.jumps?.filter(j => j.fromId !== measure.id) || [];
@@ -760,7 +761,7 @@ onBeforeUnmount(() => { recognitionEpoch++; detachProgress?.(); window.removeEve
               <p v-for="issue in currentMeasure.issues" :key="issue" class="issue">{{ issue }}</p>
               <div v-if="currentMeasure.evidence" class="recognition-evidence" aria-label="识别依据"><p :title="currentMeasure.evidence.pitch.detail">音符 · {{ evidenceLabels[currentMeasure.evidence.pitch.state] }}</p><p :title="currentMeasure.evidence.rhythm.detail">节奏 · {{ evidenceLabels[currentMeasure.evidence.rhythm.state] }}</p><p v-if="currentMeasure.scaleCheck" aria-label="清晰度核对">清晰度核对 · {{ currentMeasure.scaleCheck.agreement ? '结果一致，仍需确认' : '存在分歧，请核对候选' }}</p><small v-for="(item, index) in currentMeasure.unresolved" :key="index">待核对：{{ item.string ? `${item.string} 弦 ` : '' }}「{{ item.raw }}」</small></div>
               <button class="text-button" @click="changeLayout({ type: 'merge', index: inspector })">合并右侧小节（合并后重新校正）</button>
-              <details><summary>核对 / 修改音符</summary><p class="editor-help">每行一拍组：<code>4 4:2</code> 是四分音符、4 弦 2 品；<code>8 2:3,3:0</code> 是同时拨弦。<code>4 r</code> 是休止，末尾 H 表示击勾弦。附点如 4.，连音如 T3:2；PM 闷音、DS/US 扫弦、tap/slap 打板。泛音如 1:12@N12 或 2:7@A12；~ 延音、/ 滑音；G 为拍前装饰音，不占主拍。独立旋律和低音可分段填写 [声部 1]、[声部 2]，每个声部单独补齐拍数。</p><label class="meter-editor">拍号<input v-model.number="editorMeter[0]" type="number" min="1" max="12" aria-label="小节拍号分子" /><span>/</span><select v-model.number="editorMeter[1]" aria-label="小节拍号分母"><option :value="2">2</option><option :value="4">4</option><option :value="8">8</option><option :value="16">16</option></select></label><label class="checkbox-row"><input v-model="editorPickup" type="checkbox" />弱起小节（允许不足整小节）</label><div v-if="timingDraft" class="timing-draft">
+              <details><summary>核对 / 修改音符</summary><p class="editor-help">每行一拍组：<code>4 4:2</code> 是四分音符、4 弦 2 品；<code>8 2:3,3:0</code> 是同时拨弦。<code>4 r</code> 是休止，末尾 H 表示击勾弦。附点如 4.，连音如 T3:2；PM 闷音、DS/US 扫弦、AR 琶音、TAP 点弦、tap/slap 打板。泛音如 1:12@N12 或 2:7@A12；~ 延音、/ 滑音；G 为拍前装饰音，不占主拍。独立旋律和低音可分段填写 [声部 1]、[声部 2]，每个声部单独补齐拍数。</p><label class="meter-editor">拍号<input v-model.number="editorMeter[0]" type="number" min="1" max="12" aria-label="小节拍号分子" /><span>/</span><select v-model.number="editorMeter[1]" aria-label="小节拍号分母"><option :value="2">2</option><option :value="4">4</option><option :value="8">8</option><option :value="16">16</option></select></label><label class="checkbox-row"><input v-model="editorPickup" type="checkbox" />弱起或短尾小节（允许不足整小节）</label><div v-if="timingDraft" class="timing-draft">
                   <p>可先填入试听时值，再对照原谱修改。应用并确认后才会写入乐谱。</p>
                   <button class="text-button" :disabled="editorText !== formatBeats(currentMeasure)" @click="editorText = formatBeats(timingDraft)">填入试听时值</button>
                   <button class="text-button" :disabled="editorText !== formatBeats(timingDraft)" @click="editorText = formatBeats(currentMeasure)">还原识别结果</button>

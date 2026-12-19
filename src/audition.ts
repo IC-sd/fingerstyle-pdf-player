@@ -79,7 +79,7 @@ function estimateVoice(voice: Beat[], measure: Measure): Beat[] {
       }
     }
     output.forEach((part, index) => {
-      if (index > 0) { part.stroke = undefined; part.percussion = undefined; }
+      if (index > 0) { part.stroke = undefined; part.arpeggio = undefined; part.tapping = undefined; part.percussion = undefined; }
       part.hammerToNext = Boolean(beat.hammerToNext && index === output.length - 1);
     });
     return output;

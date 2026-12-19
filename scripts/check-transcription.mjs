@@ -55,10 +55,10 @@ for (const label of [...headers,...extras]) {
   const doc = current.get(sha)?.doc;
   const reference = labelled.has(sha);
   const {audition,...result} = inspect(doc,reference ? label : null);
-  assert.equal(doc.recognizer,'tab-omr-1.16');
-  if (previous && reference) {
+  assert.equal(doc.recognizer,'tab-omr-1.17');
+  if (previous && (reference || previous.has(sha))) {
     const prior = previous.get(sha)?.doc;
-    const {audition:unused,...before} = inspect(prior,label);
+    const {audition:unused,...before} = inspect(prior,reference ? label : null);
     result.before=before;
     // Removing a spurious barline renumbers every later bar. Compare source
     // regions so that this cannot count as either a fix or a regression.
@@ -109,7 +109,8 @@ const review = [
   ...files.slice().sort((a,b)=>b.estimated.length-a.estimated.length).map(f=>
     '| '+[path.parse(f.name).name.replaceAll('|','／'),f.bpm,f.capo,f.measures,f.estimated.length,ranges(f.estimated),ranges(f.missing)].join(' | ')+' |'),
   ...(additional.length ? ['', '## 新增乐谱', '', '以下乐谱单独检查，不计入上面的前后对比。', '',
-    ...additional.map(f=>'- '+path.parse(f.name).name+' 共 '+f.measures+' 小节，需估拍 '+f.estimated.length+' 小节（'+ranges(f.estimated)+'），无法试听的小节为 '+ranges(f.missing)+'。')] : []),
+    ...additional.map(f=>'- '+path.parse(f.name).name+' 共 '+f.measures+' 小节，'+
+      (f.before ? '旧版需估拍 '+f.before.estimated.length+' 小节，' : '')+'本版需估拍 '+f.estimated.length+' 小节（'+ranges(f.estimated)+'），无法试听的小节为 '+ranges(f.missing)+'。')] : []),
   ''
 ];
 await writeFile('test-results/识谱核对清单.md',review.join('\n'));

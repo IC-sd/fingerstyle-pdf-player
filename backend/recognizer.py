@@ -14,7 +14,7 @@ from raster import locate_measures, detect_layout
 from tuning import STANDARD_TUNING, detect_tuning, evidence
 from recognition_evidence import resolve_parentheses, measure_evidence, artificial_harmonic_issue
 
-VERSION = "tab-omr-1.16"
+VERSION = "tab-omr-1.17"
 
 
 def spans_of(page):
@@ -390,6 +390,9 @@ def parse_page(page, page_index, start_index, meter, image_staffs=None):
                     measure.update(index=index, number=index + 1, id=f'p{page_index + 1}-m{index + 1}')
     from printed_rhythm import recover_page
     recover_page(page, measures, render_cache)
+    if not staffs:
+        from tab_marks import short_ending
+        short_ending(page, measures, render_cache)
     from navigation import apply_navigation
     apply_navigation(page, measures, spans)
     return {"index": page_index, "width": page.rect.width, "height": page.rect.height, "kind": "vector" if staffs else "image", "measureIds": [m["id"] for m in measures], '_meter': meter}, measures

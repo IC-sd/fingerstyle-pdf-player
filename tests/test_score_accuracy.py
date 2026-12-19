@@ -37,6 +37,64 @@ def bars_until(fragment, number):
 
 
 class AccuracyTests(unittest.TestCase):
+    def test_tonight_slides_ornaments_and_final_flag(self):
+        _, bars = bars_until('Call You Tonight', 105)
+        self.assertEqual(len(bars), 105)
+        self.assertEqual([m['number'] for m in bars if m.get('shortEnding')], [105])
+        self.assertEqual([sum(b['duration'] for b in m['beats']) for m in bars], [2]+[4]*103+[.25])
+        self.assertTrue(all(b['duration'] > 0 or b.get('grace') for m in bars for b in m['beats']))
+        opening = bars[6]['beats']
+        self.assertEqual([b['hammerToNext'] for b in opening[:4]], [True,True,False,True])
+        self.assertEqual([next(n['fret'] for n in b['notes'] if n['string']==2) for b in opening[:5]], [3,1,3,0,1])
+        for number in (13,17):
+            n = next(t for t in bars[number-1]['beats'][0]['notes'] if t['string']==2)
+            self.assertEqual((n['fret'],n.get('tie'),n.get('slide')), (5,True,True))
+        slides = bars[23]['beats'][-4:]
+        self.assertEqual([(b.get('grace',False),next(t['fret'] for t in b['notes'] if t['string']==2))
+                          for b in slides], [(True,3),(False,5)]*2)
+        self.assertTrue(all(b['notes'][0]['slide'] for b in slides[::2]))
+        self.assertEqual(bars[81]['beats'][-1]['notes'][0]['harmonic'], {'type':'artificial','touch':12})
+        self.assertTrue(all(t['harmonic']['touch']==12 for t in bars[86]['beats'][-1]['notes']))
+        self.assertEqual([(n['string'],n['fret']) for n in bars[-1]['beats'][0]['notes']], [(3,2)])
+
+    def test_insomnia_taps_fingering_half_note_and_final_chord(self):
+        _, bars = bars_until('Insomnia', 105)
+        self.assertEqual(len(bars), 105)
+        for m in bars:
+            self.assertAlmostEqual(sum(b['duration'] for b in m['beats']),4, msg=m['number'])
+            self.assertTrue(all(b['duration'] > 0 or b.get('grace') for b in m['beats']))
+        self.assertEqual([bool(b.get('tapping')) for b in bars[0]['beats']], [True,True,True,False]*2)
+        def frets(beat):
+            return {n['string']:n['fret'] for n in beat['notes']}
+        self.assertEqual(frets(bars[2]['beats'][0]), {5:9,6:2})
+        self.assertEqual(frets(bars[3]['beats'][4]), {5:7,6:5})
+        self.assertEqual({t['string'] for t in bars[2]['beats'][-2]['notes'] if t.get('slide')}, {2,4})
+        self.assertEqual([b['duration'] for b in bars[15]['beats']], [1]+[.5]*6)
+        self.assertFalse(bars[15]['beats'][2]['notes'])
+        self.assertTrue(bars[77]['beats'][-2]['grace'])
+        hold = bars[83]['beats'][2]
+        self.assertEqual((hold['duration'],frets(hold),hold['notes'][0]['tie']), (2,{2:0},True))
+        for number in (7,24,56):
+            self.assertTrue(next(n for n in bars[number-1]['beats'][0]['notes'] if n['string']==4)['tie'])
+        chord = bars[-1]['beats'][0]
+        self.assertEqual(frets(chord), {2:2,3:0,4:0,5:2,6:3})
+        self.assertEqual((chord['duration'],chord['stroke'],chord['arpeggio']), (4,'down',True))
+
+    def test_no_flag_or_whole_chord_from_bare_stems(self):
+        from tab_marks import free_flags, circled_chord
+        ink = np.zeros((220,180),np.uint8)
+        ink[90:161,50:52] = 1
+        self.assertEqual(free_flags(ink,110,50,20),0)
+        ink[153:161,51:135] = 1
+        self.assertEqual(free_flags(ink,110,50,20),0)
+        group = [dict(string=s,raw='0',fret=0,x=50) for s in (2,3,4)]
+        for y in (30,50,70):
+            ink[y-8:y+8,45:55:2] = 1
+            ink[y-8:y-6,45:55] = 1
+        before = deepcopy(group)
+        self.assertIsNone(circled_chord(ink,range(10,111,20),20,group,lambda _:('0',.95,.2)))
+        self.assertEqual(group,before)
+
     def test_bare_equal_sign_and_unrelated_numbers_are_not_metadata(self):
         ink = np.zeros((180, 350), np.uint8)
         ink[40:43, 110:137] = 1
@@ -150,6 +208,15 @@ class AccuracyTests(unittest.TestCase):
 
     def test_a_sole_tied_open_string_is_not_an_empty_bar(self):
         _, bars = bars_until('愿与愁', 60)
+        for number in (14,16,46,48):
+            beats = bars[number-1]['beats']
+            self.assertEqual(sum(b['duration'] for b in beats),4)
+            sustained = [b for b in beats if any(t.get('inferredContinuation') for t in b['notes'])]
+            self.assertEqual([b['duration'] for b in sustained], [1,.75])
+            self.assertTrue(all(b['notes'][0]['tie'] and b['notes'][0]['string']==2 for b in sustained))
+        chord = bars[17]['beats'][0]
+        self.assertEqual((chord.get('arpeggio'),chord['duration']), (True,.5))
+        self.assertEqual({n['string']:n['fret'] for n in chord['notes']}, {2:0,3:0,4:0,5:2,6:3})
         self.assertEqual(sum(b['duration'] for b in bars[43]['beats']),4)
         beat, = bars[59]['beats']
         note, = beat['notes']

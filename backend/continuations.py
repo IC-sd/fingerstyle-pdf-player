@@ -139,27 +139,38 @@ def short_tie(ink, previous, x, rows, gap, max_width=2.5):
 def continuation_events(ink, rows, gap, left, right, events, rhythm_at, unresolved=(), max_tie_width=2.5):
     low, high = round(rows[-1] + gap * .55), min(ink.shape[0], round(rows[-1] + gap * 4.5))
     if high <= low: return []
-    mask = cv2.morphologyEx(ink[low:high, left:right], cv2.MORPH_OPEN, np.ones((max(2, round(gap * 1.4)), 1), np.uint8))
-    columns = np.where(mask.sum(axis=0) >= gap * 1.3)[0]
+    mask = cv2.morphologyEx(ink[low:high, left:right], cv2.MORPH_OPEN, np.ones((max(2, round(gap * .8)), 1), np.uint8))
+    heights = mask.sum(axis=0)
+    columns = np.flatnonzero(heights >= gap * .78)
     groups = []
     for col in columns:
         if not groups or col - groups[-1][-1] > 2: groups.append([col])
         else: groups[-1].append(col)
     additions = []
     for group in groups:
-        x = left + float(np.median(group))
-        if any(abs(event['x'] - x) < gap * .65 for event in events): continue
+        long = [c for c in group if heights[c] >= gap * 1.3]
+        x = left + float(np.median(long or group))
+        if any(not event.get('grace') and abs(event['x'] - x) < gap * .65 for event in events): continue
         # An unread fret on any string can own this stem. A tie must not
         # replace that missing note with a repeated pitch from another string.
-        if any(item['bbox'][0] - gap * .25 <= x <= item['bbox'][2] + gap * .25 for item in unresolved): continue
-        prior = max((e for e in [*events, *additions] if 0 < x - e['x'] < gap * 5), key=lambda e:e['x'], default=None)
+        if any(item.get('category') != 'stem' and item['bbox'][0] - gap * .25 <= x <= item['bbox'][2] + gap * .25
+               for item in unresolved): continue
+        prior = max((e for e in [*events, *additions] if not e.get('grace') and 0 < x - e['x'] < gap * 6.5), key=lambda e:e['x'], default=None)
         if not prior or not prior['notes']: continue
         rhythm = rhythm_at(ink, x, rows, gap)
         if not rhythm or rhythm['duration'] <= 0: continue
+        # A separated half-note stub is shorter than ordinary downstems.
+        if not long and rhythm['denominator'] != 2: continue
         notes = []
         for old in prior['notes']:
             if old.get('dead') or old.get('slide'): continue
-            curve = short_tie(ink, old, x, rows, gap, max_tie_width)
+            # Repeated blank stems can be spaced much farther apart than
+            # the original fret and the first tie. Only follow that same
+            # string and require a separate, nearly full-width arch.
+            extended = x - prior['x'] >= gap * 5
+            if extended and not old.get('inferredContinuation'): continue
+            curve = short_tie(ink, old, x, rows, gap, 4.5 if extended else max_tie_width)
+            if extended and curve and curve[2]-curve[0] < (x-prior['x'])*.55: continue
             if curve:
                 note = deepcopy(old)
                 note.update(x=x, tie=True, inferredContinuation=True, bbox=[x-gap*.2, rows[old['string']-1]-gap*.3, x+gap*.2, rows[old['string']-1]+gap*.3],

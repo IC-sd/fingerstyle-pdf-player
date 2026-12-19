@@ -84,7 +84,12 @@ def supported_read(variants, scales):
         if any(not seen(n, reads[idx]) and (n[2] != 1 or n[-1] or n[3]
                                            or any(seen(n, r) for r in others[1:])) for n in reads[0]):
             continue
-        if any(b.get('grace') or any(n.get('slide') for n in b['notes']) for b in first['beats']):
+        # A better scan may recover ties elsewhere in a bar with a slide.
+        # Keep every slide on its original string and fret.
+        if any(b.get('grace') for b in first['beats']) or any(
+                not any(abs(b['x']-c['x']) < .35*gap and any(t.get('slide') and t['string']==n['string']
+                        and t['fret']==n['fret'] for t in c['notes']) for c in candidate['beats'])
+                for b in first['beats'] for n in b['notes'] if n.get('slide')):
             continue
         return idx
     return None
@@ -135,7 +140,7 @@ def reconcile(variants, scales, preserve_primary=False):
         chosen = supported
     elif not preserve_primary and votes >= 2 and len(set(profile(m, True) for m in variants)) == 1:
         indexes = [i for i, p in enumerate(signatures) if p == modal]
-        chosen = min(indexes, key=lambda i: len(variants[i].get('unresolved', [])))
+        chosen = min(indexes, key=lambda i: sum(u.get('category') not in ('link','stem') for u in variants[i].get('unresolved', [])))
     result = variants[chosen]
     if not preserve_primary and not complete(result):
         recover_graces(result, variants)

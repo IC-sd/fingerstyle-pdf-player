@@ -45,13 +45,15 @@ def vector_half_arc(drawings, note, geometry, side):
     return False
 
 
-def raster_arc(ink, scale, previous, current, geometry, half=None):
+def raster_arc(ink, scale, previous, current, geometry, half=None, endpoints=None):
     gap = (geometry['lines'][-1] - geometry['lines'][0]) / 5
     y = geometry['lines'][current['string'] - 1]
     x0 = (previous['bbox'][0] + previous['bbox'][2]) / 2
     x1 = (current['bbox'][0] + current['bbox'][2]) / 2
     if half == 'out': x1 = geometry['right'] - gap * .1
     if half == 'in': x0 = geometry['left'] + gap * .15
+    if endpoints is not None:
+        x0, x1 = endpoints
     if x1 - x0 < gap * 1.1: return False
     # Avoid interpolation through digit bodies and use off-staff ink only.
     t = np.linspace(.13, .87, max(18, min(80, round((x1 - x0) * scale / 2))))
@@ -86,6 +88,27 @@ def raster_arc(ink, scale, previous, current, geometry, half=None):
                         if (first - middle) * (last - middle) > 0 and min(abs(first - middle), abs(last - middle)) >= max(1, gap * scale * .12):
                             return True
     return False
+
+
+def parenthesis_bridge(pages, origin, measure, old, note, same_staff):
+    """GP stops a tie before the opening parenthesis, not at the fret centre.
+
+    At a line break the two halves can be printed as two complete little
+    arches. Require both of them so a lone parenthesis stays reviewable.
+    """
+    def arch(bar, start, end):
+        page = pages.get(bar['page'])
+        return raster_arc(page['ink'], page['scale'], old, note, bar['staffGeometry'], endpoints=(start,end))
+    geometry = origin['staffGeometry']
+    gap = (geometry['lines'][-1]-geometry['lines'][0])/5
+    lines = measure['staffGeometry']['lines']
+    step = (lines[-1]-lines[0])/5
+    start = (old['bbox'][0]+old['bbox'][2])/2 + .6*gap
+    stop = note['bbox'][0] - .35*step
+    if same_staff:
+        return arch(measure, start, stop)
+    return (arch(origin, start, geometry['right']-.1*gap)
+            and arch(measure, stop-1.55*step, stop))
 
 
 def _geometry(measure):
@@ -199,11 +222,20 @@ def resolve_document_links(document, pdf, eligible_ids=None):
                                     linked = has_tie_arc(current_page['drawings'], old, note, (geometry['lines'][-1] - geometry['lines'][0]) / 5)
                                 else:
                                     linked = raster_arc(current_page['ink'], current_page['scale'], old, note, geometry)
+                                    if not linked and note.get('parenthesized') and old.get('bbox'):
+                                        from continuations import short_tie
+                                        scale = current_page['scale']
+                                        rows = [y * scale for y in geometry['lines']]
+                                        prev = dict(old, bbox=[v * scale for v in old['bbox']])
+                                        linked = short_tie(current_page['ink'], prev, beat['x']*scale, rows, (rows[-1]-rows[0])/5)
                             else:
                                 old_page = pages.get(origin['page'])
                                 outgoing = vector_half_arc(old_page['drawings'], old, old_geometry, 'out') if origin.get('source') == 'vector' else raster_arc(old_page['ink'], old_page['scale'], old, old, old_geometry, 'out')
                                 incoming = vector_half_arc(current_page['drawings'], note, geometry, 'in') if measure.get('source') == 'vector' else raster_arc(current_page['ink'], current_page['scale'], note, note, geometry, 'in')
                                 linked = outgoing and incoming
+                            if (not linked and at_next_bar and note.get('parenthesized')
+                                    and measure.get('rhythmSource') == origin.get('rhythmSource') == 'tab'):
+                                linked = parenthesis_bridge(pages, origin, measure, old, note, same_staff)
                         if linked:
                             verified.add(note['string'])
                             if inherit_harmonic:

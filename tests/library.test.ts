@@ -59,7 +59,7 @@ test('legacy image cache gains layout while retaining settings, source and initi
   legacy.settingsConfirmed = true;
   await library.save(legacy);
   const updated = await library.open(legacy.id);
-  assert.equal(updated.document.recognizer, 'tab-omr-1.16');
+  assert.equal(updated.document.recognizer, 'tab-omr-1.17');
   assert.equal(updated.document.storageRevision, 3);
   assert.equal(updated.document.measures.filter((m: { page: number }) => m.page === 0).length, 16);
   assert.equal(updated.document.capo, 2);
@@ -143,7 +143,7 @@ test('recognizer upgrade refreshes untouched notes but preserves confirmed corre
   const initialSnapshot = JSON.stringify(original);
   await writeFile(snapshotFile, initialSnapshot);
   await library.save(original);
-  library.recognize = async () => ({ ...original, recognizer: 'tab-omr-1.16', tuning: [62, 60, 55, 48, 40, 33], measures: [{ ...original.measures[0], id: 'corrected-layout' }] });
+  library.recognize = async () => ({ ...original, recognizer: 'tab-omr-1.17', tuning: [62, 60, 55, 48, 40, 33], measures: [{ ...original.measures[0], id: 'corrected-layout' }] });
   const updated = (await library.open(id)).document;
   assert.equal(updated.measures[0].id, 'corrected-layout');
   assert.equal(updated.tuning[5], 33);
@@ -171,13 +171,13 @@ test('1.3 upgrade preserves the revision tree and confirmed 1.2 notes without re
   await library.save(document);
   library.recognize = () => { throw new Error('Must preserve corrections'); };
   const updated = (await library.open(id)).document;
-  assert.equal(updated.recognizer, 'tab-omr-1.16-preserved');
+  assert.equal(updated.recognizer, 'tab-omr-1.17-preserved');
   assert.equal(updated.measures[0].confirmed, true);
   assert.equal(updated.measures[1].status, 'review');
   assert.deepEqual(updated.history, document.history);
   assert.deepEqual(updated.tuning, document.tuning);
   assert.equal(updated.settingsConfirmed, true);
-  assert.equal((await library.open(id)).document.recognizer, 'tab-omr-1.16-preserved');
+  assert.equal((await library.open(id)).document.recognizer, 'tab-omr-1.17-preserved');
 });
 
 test('1.9-preserved migration retains confirmed notes, history and the initial recognition without OCR', async () => {
@@ -190,7 +190,7 @@ test('1.9-preserved migration retains confirmed notes, history and the initial r
   await writeFile(path.join(data, `${id}.json`), JSON.stringify(corrected));
   library.recognize = () => { throw new Error('Must preserve confirmed corrections'); };
   const migrated = (await library.open(id)).document;
-  assert.equal(migrated.recognizer, 'tab-omr-1.16-preserved');
+  assert.equal(migrated.recognizer, 'tab-omr-1.17-preserved');
   assert.equal(migrated.storageRevision, 1);
   assert.deepEqual(migrated.measures, corrected.measures);
   assert.deepEqual(migrated.history, corrected.history);
@@ -206,37 +206,37 @@ test('1.14 migration refreshes untouched bars without resetting confirmed playba
   await writeFile(path.join(data,id+'.pdf'),'fixture');
   await writeFile(path.join(data,id+'.recognition.json'),JSON.stringify(original));
   await library.save({...original,settingsConfirmed:true});
-  library.recognize = async () => ({ ...original,recognizer:'tab-omr-1.16',bpm:120,capo:3,
+  library.recognize = async () => ({ ...original,recognizer:'tab-omr-1.17',bpm:120,capo:3,
     measures:[{ ...original.measures[0], beats:[1,2,3,4] }] });
   const { document: updated } = await library.open(id);
   assert.equal(updated.settingsConfirmed,true);
   assert.equal(updated.bpm,100);
   assert.equal(updated.capo,1);
   assert.deepEqual(updated.measures[0].beats,[1,2,3,4]);
-  assert.equal(updated.recognizer,'tab-omr-1.16');
+  assert.equal(updated.recognizer,'tab-omr-1.17');
 });
 
-test('1.15 upgrade refreshes only untouched recognition and preserves edited scores and the original snapshot', async () => {
+test('1.16 upgrade refreshes only untouched recognition and preserves edited scores and the original snapshot', async () => {
   const data = await mkdtemp(path.resolve('test-results/library-110-upgrade-'));
   const library = new Library(process.cwd(), data), id = '7'.repeat(64);
-  const initial = { id, recognizer: 'tab-omr-1.15', name: 'legacy', storageRevision: 0, pages: [],
+  const initial = { id, recognizer: 'tab-omr-1.16', name: 'legacy', storageRevision: 0, pages: [],
     measures: [{ id: 'm0', status: 'review', confirmed: false, issues: [], notes: [7, 1] }] };
   const raw = JSON.stringify(initial), snapshot = path.join(data, `${id}.recognition.json`);
   await writeFile(path.join(data, `${id}.pdf`), 'isolated-fixture');
   await writeFile(snapshot, raw); await library.save(initial);
-  library.recognize = async () => ({ ...initial, recognizer: 'tab-omr-1.16', measures: [{ ...initial.measures[0], notes: [7] }] });
+  library.recognize = async () => ({ ...initial, recognizer: 'tab-omr-1.17', measures: [{ ...initial.measures[0], notes: [7] }] });
   const updated = (await library.open(id)).document;
-  assert.equal(updated.recognizer, 'tab-omr-1.16');
+  assert.equal(updated.recognizer, 'tab-omr-1.17');
   assert.deepEqual(updated.measures[0].notes, [7]);
   assert.equal(updated.storageRevision, 2);
   assert.equal(await readFile(snapshot, 'utf8'), raw);
-  const edited = { ...updated, recognizer: 'tab-omr-1.15-preserved', capo: 2,
+  const edited = { ...updated, recognizer: 'tab-omr-1.16-preserved', capo: 2,
     measures: [{ ...updated.measures[0], confirmed: true, notes: [9] }],
     history: { head: 'r1', entries: [{ id: 'r1', label: 'manual correction' }] } };
   await library.save(edited);
   library.recognize = () => { throw new Error('Confirmed notes must never be reinterpreted'); };
   const retained = (await library.open(id)).document;
-  assert.equal(retained.recognizer, 'tab-omr-1.16-preserved');
+  assert.equal(retained.recognizer, 'tab-omr-1.17-preserved');
   assert.deepEqual(retained.measures, edited.measures);
   assert.deepEqual(retained.history, edited.history);
   assert.equal(retained.capo, 2); assert.equal(retained.storageRevision, 4);

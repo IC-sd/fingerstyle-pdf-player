@@ -26,7 +26,7 @@ function voicePlayable(measure: Measure, beats: Beat[]): boolean {
   }
   if (graces) return false;
   return beats.length > 0
-    && (measure.pickup ? total > 0 && total <= expected : Math.abs(total - expected) < 0.001)
+    && (measure.pickup || measure.shortEnding ? total > 0 && total <= expected : Math.abs(total - expected) < 0.001)
     && Number.isInteger(measure.meter[0]) && measure.meter[0] > 0 && [1, 2, 4, 8, 16, 32, 64].includes(measure.meter[1])
     && beats.every((b, index) => Math.abs(b.offset - beats.slice(0, index).reduce((sum, beat) => sum + beat.duration, 0)) < .000001
       && [1, 2, 4, 8, 16, 32, 64].includes(b.denominator)
@@ -123,7 +123,7 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
     const master = new model.MasterBar();
     master.timeSignatureNumerator = measure.meter[0];
     master.timeSignatureDenominator = measure.meter[1];
-    master.isAnacrusis = Boolean(measure.pickup);
+    master.isAnacrusis = Boolean(measure.pickup || measure.shortEnding);
     const originalIndex = document.measures.findIndex(m => m.id === measure.id);
     const tempo = options.fixedBpm ?? (document.measures.slice(0, originalIndex + 1).filter(m => m.tempo).at(-1)?.tempo || measure.tempo || document.bpm);
     if (tempo !== lastTempo) master.tempoAutomations.push(model.Automation.buildTempoAutomation(false, 0, tempo, 2));
@@ -149,14 +149,29 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
       if (source.grace) beat.graceType = model.GraceType.BeforeBeat;
       beat.dots = source.dots ?? (source.dotted ? 1 : 0);
       if (source.tuplet) { beat.tupletNumerator = source.tuplet[0]; beat.tupletDenominator = source.tuplet[1]; }
-      if (source.stroke) { beat.brushType = source.stroke === 'down' ? model.BrushType.BrushDown : model.BrushType.BrushUp; beat.brushDuration = 40; }
+      if (source.stroke) {
+        const down = source.stroke === 'down';
+        beat.brushType = source.arpeggio
+          ? (down ? model.BrushType.ArpeggioDown : model.BrushType.ArpeggioUp)
+          : (down ? model.BrushType.BrushDown : model.BrushType.BrushUp);
+        beat.brushDuration = Math.min(source.arpeggio ? 120 : 40, Math.max(1, Math.floor(source.duration * 480)));
+      }
+      if (source.tapping) {
+        beat.tap = true;
+        beat.dynamics = model.DynamicValue.MP;
+      }
       beat.isEmpty = padded;
       voice.addBeat(beat);
       source.notes.forEach(n => {
         const note = new model.Note();
         note.string = 7 - n.string; // alphaTab numbers strings from the bottom line.
         note.fret = n.fret;
-        note.isHammerPullOrigin = source.hammerToNext;
+        // A chord can contain a bass pluck underneath a single H/P pair.
+        // Don't let a search along the bass string latch onto a later beat.
+        const next = sources[beatIndex + 1] ?? (measures[index + 1]?.index === measure.index + 1
+          && capos[index + 1] === capos[index] ? measureVoices(measures[index + 1])[voiceIndex]?.[0] : undefined);
+        note.isHammerPullOrigin = Boolean(source.hammerToNext && !n.dead && !n.slide &&
+          next?.notes.some(d => d.string === n.string && d.fret !== n.fret && !d.dead && !d.tie));
         note.isLetRing = Boolean(source.letRing || document.letRing);
         note.isDead = Boolean(n.dead);
         note.isPalmMute = Boolean(source.palmMute);

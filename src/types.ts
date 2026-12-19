@@ -13,7 +13,7 @@ export interface Note {
 export interface Beat {
   offset: number; duration: number; denominator: number; dotted: boolean;
   notes: Note[]; x: number; hammerToNext: boolean;
-  dots?: number; tuplet?: [number, number]; palmMute?: boolean; stroke?: 'down' | 'up';
+  dots?: number; tuplet?: [number, number]; palmMute?: boolean; stroke?: 'down' | 'up'; arpeggio?: boolean; tapping?: boolean;
   percussion?: 'tap' | 'slap'; letRing?: boolean;
   rhythmEvidence?: RecognitionEvidence;
   grace?: boolean;
@@ -29,7 +29,7 @@ export interface Measure {
   scaleCheck?: { scales: number[]; selectedScale: number; agreement: boolean; alternatives: string[] };
   staffGeometry?: { lines: number[]; left: number; right: number };
   rhythmRecovery?: { method: string; upstream: string; scales: number[]; before: number[][] };
-  tempo?: number; capo?: number; repeatStart?: boolean; repeatEnd?: number; endings?: number[]; pickup?: boolean;
+  tempo?: number; capo?: number; repeatStart?: boolean; repeatEnd?: number; endings?: number[]; pickup?: boolean; shortEnding?: boolean;
   segno?: boolean; coda?: boolean; fine?: boolean; toCoda?: boolean;
   navigation?: { kind: 'ds' | 'dc'; ending: 'fine' | 'coda' | 'end' };
 }

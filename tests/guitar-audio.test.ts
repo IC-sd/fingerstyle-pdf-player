@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { midi, model, Settings } from '@coderline/alphatab';
 import { buildGuitarMidi, replaceGuitarMidi, GUITAR_CHANNELS } from '../src/guitar-audio.ts';
 import { buildScore } from '../src/music.ts';
+import { formatBeats, parseBeats } from '../src/notation.ts';
 import type { Beat, Measure, ScoreDocument } from '../src/types.ts';
 
 const note = (string: number, fret = 0) => ({ string, fret, bbox: [0, 0, 10, 10] as [number, number, number, number] });
@@ -27,6 +28,41 @@ const gates = (file: midi.MidiFile) => file.events.filter(e => e instanceof midi
   const n = e as midi.NoteEvent; return [e instanceof midi.NoteOnEvent ? 'on' : 'off', e.tick, n.noteKey].join(':');
 }).sort();
 const bends = (file: midi.MidiFile) => file.events.filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent).map(e => [e.tick, e.noteKey, e.value].join(':')).sort();
+
+test('tapping retains guitar pitches and dynamics, arpeggios spread bass to treble', () => {
+  const b = bar();
+  const text = '4 6:3 TAP\n4 6:3\n2 2:2,3:0,4:0,5:2,6:3 DS AR';
+  b.beats = parseBeats(text,b);
+  assert.equal(formatBeats(b),text);
+  const file = buildGuitarMidi(buildScore(document([b]), [b]));
+  const on = attacks(file);
+  assert.deepEqual(on.slice(0,2).map(e=>[e.tick,e.noteKey]),[[0,43],[960,43]]);
+  assert.ok(on[0].noteVelocity < on[1].noteVelocity);
+  assert.deepEqual(on.slice(2).map(e=>[e.tick,e.noteKey]),[[1920,43],[1950,47],[1980,50],[2010,55],[2040,61]]);
+  assert.ok(on.every(e=>e.channel!==9));
+});
+
+test('hammer and pull affect only the changing string of the next chord', () => {
+  const b = bar();
+  b.beats = parseBeats('4 2:3,6:3 H\n4 2:1 H\n4 2:3,6:5\n4 6:0',b);
+  const score = buildScore(document([b]),[b]);
+  const on = attacks(buildGuitarMidi(score));
+  const melody = on.filter(e=>e.track===1), bass = on.filter(e=>e.track===5);
+  assert.deepEqual(melody.map(e=>e.noteKey),[62,60,62]);
+  assert.ok(melody[0].noteVelocity > melody[1].noteVelocity);
+  assert.equal(melody[1].noteVelocity,melody[2].noteVelocity);
+  assert.equal(bass[0].noteVelocity,bass[1].noteVelocity);
+});
+
+test('a final sixteenth with explicit short ending evidence lasts just 240 ticks', () => {
+  const b = bar();
+  b.beats = parseBeats('16 3:2',b);
+  b.shortEnding = true;
+  const score = buildScore(document([b]),[b]);
+  assert.equal(score.masterBars[0].calculateDuration(),240);
+  const file = buildGuitarMidi(score);
+  assert.deepEqual(gates(file), ['off:240:57','on:0:57']);
+});
 
 test('six physical string presets keep all attacks and exclude the drum channel', () => {
   const b = bar(); b.beats[0].notes = [1, 2, 3, 4, 5, 6].map(s => note(s));

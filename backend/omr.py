@@ -74,6 +74,9 @@ def recognize_selection(pdf, document, ids, mode, model_dir=None):
                 results = recognize_system(page, staff, all_measures, cache)
                 from printed_rhythm import recover_page
                 recover_page(page, results, cache)
+                if all_measures[-1]['id'] == document['measures'][-1]['id']:
+                    from tab_marks import short_ending
+                    short_ending(page, results, cache)
             elif mode == 'neural':
                 from PIL import Image
                 gap = staff['gap']

@@ -46,7 +46,7 @@ if args.recognition_update or (read(ROOT / 'package.json')['version'] == '0.1.0-
     runpy.run_path(str(ROOT / 'scripts/verify_recognition_release.py'), run_name='__main__')
     raise SystemExit(0)
 version = read(ROOT / 'package.json')['version']
-fingerstyle_rhythm = version in ('0.1.0-demo.6', '0.1.0-demo.7', '0.1.0-demo.8', '0.1.0-demo.9') and not any(selected_modes)
+fingerstyle_rhythm = version in ('0.1.0-demo.6', '0.1.0-demo.7', '0.1.0-demo.8', '0.1.0-demo.9', '0.1.0-demo.10') and not any(selected_modes)
 if sum((args.storage_only, args.playback_corpus, args.ui_only, args.playback_details)) > 1:
     parser.error('Choose only one verification mode')
 if '-demo.' in version and not fingerstyle_rhythm and not any((args.storage_only, args.playback_corpus, args.ui_only, args.playback_details)):
@@ -75,13 +75,22 @@ for source in frozen_files:
     assert digest(source) == digest(APP / 'backend/recognizer' / source.relative_to(ROOT / '.cache/frozen/recognizer'))
 
 if fingerstyle_rhythm:
-    joint = version.endswith('demo.9')
+    techniques = version.endswith('demo.10')
+    joint = techniques or version.endswith('demo.9')
     expanded = joint or version.endswith('demo.8')
     folder = 'score-playback' if expanded else 'slide-playback' if version.endswith('demo.7') else 'tonight-practice'
     report = read(OUT / folder / 'desktop.json')
     assert report['version'] == version and report['workerSha256'] == worker['workerSha256']
     assert report['frontendSha256'] == digest(APP / 'dist/index.html')
-    assert len({f['sha256'] for f in report['files']}) == (11 if joint else 9 if expanded else 5)
+    assert len({f['sha256'] for f in report['files']}) == (12 if techniques else 11 if joint else 9 if expanded else 5)
+    if techniques:
+        assert report['tonight']['endingTicks'] == 240 and report['tonight']['harmonicKey'] == 77
+        assert report['insomnia']['arpeggio'] == [[0,47],[30,51],[60,54],[90,59],[120,65]]
+        assert min(report['insomnia']['slideEvents']) > 2
+        for name in ('Call You Tonight','Insomnia失眠症'):
+            row = next(f for f in report['files'] if name in f['name'])
+            assert not row['estimated'] and row['measures'] == 105
+            assert row['techniqueRange'] == ([7,8] if name == 'Call You Tonight' else [3,4])
     if joint:
         assert report['jointHold'] == {'number': 29, 'bassOnlyTick': 1440}
         assert report['fireworksSlide']['number'] == 27 and report['fireworksSlide']['pitchBendEvents'] > 2
@@ -110,7 +119,9 @@ if fingerstyle_rhythm:
             extra = scores['additional']
             assert {r['sha256'] for r in extra} == {r['sha256'] for r in imports['files']} - ids
             assert all(r['midiAttacks'] and not r['error'] and not r['missing'] for r in extra)
-            assert scores['summary']['estimated'] < 279
+            if techniques:
+                assert not next(r for r in extra if 'Insomnia' in r['name'])['estimated']
+            assert scores['summary']['estimated'] < (159 if techniques else 279)
             assert all(not r['newGaps'] for r in scores['files'] if 'newGaps' in r)
         assert scores['summary']['wholeSongMidi'] == len(ids)
         assert all(r['midiAttacks'] and not r['error'] and not r['headerDifferences'] for r in scores['files'])

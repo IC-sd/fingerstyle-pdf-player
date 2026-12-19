@@ -15,7 +15,7 @@ function formatVoice(measure: Measure): string {
       return `${n.string}:${n.dead ? 'x' : n.fret}${harmonic}${n.tie ? '~' : ''}${n.slide ? '/' : ''}`;
     }).join(',') : 'r';
     const flags = [b.hammerToNext ? 'H' : '', b.palmMute ? 'PM' : '', b.stroke === 'down' ? 'DS' : b.stroke === 'up' ? 'US' : '',
-      b.letRing ? 'LR' : '', b.tuplet ? `T${b.tuplet.join(':')}` : '', b.grace ? 'G' : ''].filter(Boolean);
+      b.arpeggio ? 'AR' : '', b.tapping ? 'TAP' : '', b.letRing ? 'LR' : '', b.tuplet ? `T${b.tuplet.join(':')}` : '', b.grace ? 'G' : ''].filter(Boolean);
     return [duration, notes, ...flags].join(' ');
   }).join('\n');
 }
@@ -61,14 +61,14 @@ export function parseBeats(text: string, measure: Measure): Beat[] {
         tuplet = [Number(m[1]), Number(m[2])];
         if (tuplet[0] < 2 || tuplet[0] > 32 || tuplet[1] < 1 || tuplet[1] > 32) throw new Error('连音比例应在 2–32 : 1–32 之间');
       }
-      else if (!['H', 'PM', 'DS', 'US', 'LR', 'G'].includes(flag)) throw new Error(`第 ${index + 1} 行未知技巧：${flag}`);
+      else if (!['H', 'PM', 'DS', 'US', 'LR', 'G', 'AR', 'TAP'].includes(flag)) throw new Error(`第 ${index + 1} 行未知技巧：${flag}`);
     }
     if (flags.includes('DS') && flags.includes('US')) throw new Error('同一拍不能同时向上和向下扫弦');
     const dots = match[2].length;
     const beat: Beat = { offset, denominator: Number(match[1]), dotted: dots > 0, dots, tuplet, duration: 0, notes,
       x: existing?.x || measure.bbox[0] + (index + 1) * (measure.bbox[2] - measure.bbox[0]) / (lines.length + 1),
-      hammerToNext: flags.includes('H'), palmMute: flags.includes('PM'), stroke: flags.includes('DS') ? 'down' : flags.includes('US') ? 'up' : undefined,
-      percussion: content === 'tap' || content === 'slap' ? content : undefined, letRing: flags.includes('LR'), grace: flags.includes('G') };
+      hammerToNext: flags.includes('H'), palmMute: flags.includes('PM'), stroke: flags.includes('US') ? 'up' : flags.includes('DS') || flags.includes('AR') ? 'down' : undefined,
+      arpeggio: flags.includes('AR'), tapping: flags.includes('TAP'), percussion: content === 'tap' || content === 'slap' ? content : undefined, letRing: flags.includes('LR'), grace: flags.includes('G') };
     beat.duration = beatDuration(beat);
     offset += beat.duration;
     return beat;
