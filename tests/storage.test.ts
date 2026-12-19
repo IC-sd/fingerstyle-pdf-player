@@ -141,7 +141,7 @@ async function orphan() {
   const { folder } = await setup(), source = path.join(folder, 'source.pdf');
   const pdf = Buffer.from('%PDF-test-recovery');
   const id = crypto.createHash('sha256').update(pdf).digest('hex');
-  const document = { id, name: 'recognition finished', recognizer: 'tab-omr-1.20', capo: 0, pages: [], measures: [] };
+  const document = { id, name: 'recognition finished', recognizer: 'tab-omr-1.21', capo: 0, pages: [], measures: [] };
   await fs.writeFile(source, pdf);
   await fs.writeFile(path.join(folder, `${id}.pdf`), pdf);
   await fs.writeFile(path.join(folder, `${id}.recognition.json`), JSON.stringify(document));

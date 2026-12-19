@@ -25,7 +25,7 @@ function firstAfter(ticks: number[], tick: number): number | undefined {
  * instrument per physical string. alphaTab still owns grace, technique, tempo,
  * repeat and MIDI timing; this adapter adds natural acoustic string decay.
  */
-export function buildGuitarMidi(score: model.Score, settings = new Settings()): midi.MidiFile {
+export function buildGuitarMidi(score: model.Score, settings = new Settings(), fingerstyle = false): midi.MidiFile {
   if (!score.tracks[0]) throw new Error('乐谱没有吉他音轨');
   const serialized = JSON.parse(model.JsonConverter.scoreToJson(score));
   const originalTrack = serialized.tracks[0];
@@ -100,6 +100,7 @@ export function buildGuitarMidi(score: model.Score, settings = new Settings()): 
   }
 
   const events = file.events.slice();
+  if (fingerstyle) applyFingerstyleDynamics(events, sources);
   const attacks = events.filter((e): e is midi.NoteOnEvent => e instanceof midi.NoteOnEvent && e.track < 6);
   const following = new Map<midi.NoteOnEvent, midi.NoteOnEvent>();
   const last = new Map<number, midi.NoteOnEvent>();
@@ -119,6 +120,20 @@ export function buildGuitarMidi(score: model.Score, settings = new Settings()): 
     const source = sources.get(noteKey(attack.track, attack.tick, attack.noteKey));
     if (!source) continue;
     const n = source.note;
+    // A bend and return is printed over the first note. alphaTab spreads
+    // the curve over the entire tie chain. Keep the sustain at resting pitch.
+    if (n.isTieOrigin && n.hasBend && n.bendPoints?.at(-1)?.value === 0) {
+      const span = event.tick - attack.tick;
+      const written = n.beat.playbackDuration - brushOffset(n.beat, n);
+      if (span > written && written > 0) {
+        for (const bend of events) {
+          if (!(bend instanceof midi.NoteBendEvent) || bend.track !== attack.track
+              || bend.channel !== attack.channel || bend.noteKey !== attack.noteKey
+              || bend.tick <= attack.tick || bend.tick > event.tick) continue;
+          bend.tick = attack.tick + Math.round((bend.tick - attack.tick) * written / span);
+        }
+      }
+    }
     // Written ties, grace timing, short dead notes and deliberate damping keep
     // alphaTab's original gates. Sustain never invents an additional attack.
     if (n.isTieOrigin || n.isTieDestination || n.isDead || n.isPalmMute || n.isStaccato || n.beat.graceType !== model.GraceType.None) continue;
@@ -135,9 +150,49 @@ export function buildGuitarMidi(score: model.Score, settings = new Settings()): 
   return file;
 }
 
+/**
+ * Shape the pluck, leaving alphaTab's timing, note gates and bends untouched.
+ * Work per physical string, before the synth picks a velocity sample layer.
+ * No random jitter, so a loop sounds the same every time it repeats.
+ */
+function applyFingerstyleDynamics(events: midi.MidiEvent[], sources: Map<string, SourceNote>) {
+  for (const event of events) {
+    if (!(event instanceof midi.NoteOnEvent) || !event.noteVelocity) continue;
+    if (event.channel === 9) {
+      // A full-strength snare masks simultaneous treble plucks.
+      event.noteVelocity = Math.max(1, Math.round(event.noteVelocity * (event.noteKey === 38 ? .68 : .77)));
+      continue;
+    }
+    const source = sources.get(noteKey(event.track, event.tick, event.noteKey));
+    if (!source) continue;
+    const n = source.note, b = n.beat;
+    const chord = b.notes.filter(t => !t.isTieDestination && !t.isDead);
+    const highest = Math.max(...chord.map(t => t.string));
+    const melody = n.string === highest && n.string >= 4;
+    const bass = n.string <= 2;
+    // Use the printed position, not the spread time of a brush.
+    const pulse = 3840 / b.voice.bar.masterBar.timeSignatureDenominator;
+    const accent = b.playbackStart === 0 ? 4 : b.playbackStart % pulse === 0 ? 1 : -3;
+    let delta = accent;
+    if (n.isDead) delta -= 23;
+    else if (b.graceType !== model.GraceType.None) delta -= 16;
+    else {
+      if (chord.length > 1) {
+        delta += melody ? 3 : bass ? -6 : -11;
+        if (chord.length >= 4) delta -= 3;
+      } else if (bass) delta -= 4;
+      if (n.isPalmMute) delta -= 7;
+      if (n.harmonicType !== model.HarmonicType.None) delta += 3;
+      if (n.hammerPullOrigin || b.tap) delta = Math.min(delta, -4);
+      if (b.brushType === model.BrushType.BrushUp) delta -= 5;
+    }
+    event.noteVelocity = Math.max(1, Math.min(127, event.noteVelocity + delta));
+  }
+}
+
 /** Called from api.midiLoad before alphaTab loads its native synthesizer. */
-export function replaceGuitarMidi(target: midi.MidiFile, score: model.Score, settings?: Settings): void {
-  const guitar = buildGuitarMidi(score, settings);
+export function replaceGuitarMidi(target: midi.MidiFile, score: model.Score, settings?: Settings, fingerstyle = false): void {
+  const guitar = buildGuitarMidi(score, settings, fingerstyle);
   if (guitar.tickShift !== target.tickShift) throw new Error('吉他音频与乐谱的装饰音时间未对齐');
   target.format = guitar.format;
   target.division = guitar.division;

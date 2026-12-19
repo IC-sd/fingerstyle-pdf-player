@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { midi } from '@coderline/alphatab';
+import { midi, model } from '@coderline/alphatab';
 import { prepareAudition } from '../src/audition.ts';
 import { buildScore, measureVoices, playbackTimeline } from '../src/music.ts';
 import { buildGuitarMidi } from '../src/guitar-audio.ts';
@@ -14,6 +14,7 @@ const scores = option('--scores', 'test-results/playback-corpus/scores');
 const baseline = option('--baseline');
 const read = async file => JSON.parse(await readFile(file, 'utf8'));
 const headers = await read('tests/fixtures/score-headers.json');
+const performanceChecks = await read('tests/fixtures/performance-checks.json');
 const version = (await read('package.json')).version;
 const lookup = async folder => {
   const docs = new Map();
@@ -45,6 +46,60 @@ function count(items) {
     estimated:sum(r => r.estimated.length), unavailable:sum(r => r.missing.length),
     completeTiming:sum(r => r.measures-r.estimated.length-r.missing.length) };
 }
+// Hand-read anchor groups use quarter-note offsets, including ties but
+// excluding grace notes at the same offset. Require the complete chord.
+function checkPrintedGroups(doc) {
+  const checks = performanceChecks.filter(([title]) => doc.fileName.includes(title));
+  for (const [title, number, offset, chord, marks] of checks) {
+    const label = [title, number, offset].join(' / ');
+    const beats = doc.measures[number-1].beats.filter(b => !b.grace && b.offset === offset);
+    assert.equal(beats.length, 1, label);
+    const [beat] = beats;
+    const actual = beat.notes.map(n => n.string + ':' + (n.dead ? 'x' : n.fret)).sort();
+    assert.deepEqual(actual, chord.split(' '), label);
+    const found = new Set([beat.percussion, beat.stroke]);
+    if (beat.arpeggio) found.add('arpeggio');
+    if (beat.tapping) found.add('tapping');
+    if (beat.notes.every(n => n.harmonic?.type === 'tap')) found.add('TH');
+    for (const n of beat.notes) {
+      if (n.bendRelease) found.add('bendRelease');
+      if (n.slide) found.add('slide');
+    }
+    for (const mark of marks.split(' ').filter(Boolean)) assert.ok(found.has(mark), label+' '+mark);
+  }
+  return checks.length;
+}
+
+// Check each physical string independently. A tie sustains the previous
+// pluck, and a brush staggers strings without changing their note order.
+function verifyGuitar(score, doc, file) {
+  const expected = Array.from({length:6}, () => []);
+  for (const bar of score.tracks[0].staves[0].bars) {
+    for (const voice of bar.voices) for (const beat of voice.beats) for (const note of beat.notes) {
+      if (note.isTieDestination) continue;
+      const track = 6 - note.string;
+      const fret = note.harmonicType === model.HarmonicType.Natural ? 0 : note.fret;
+      const key = doc.tuning[track] + bar.staff.capo + fret + note.harmonicPitch;
+      expected[track].push({ tick:bar.masterBar.start + beat.playbackStart, key });
+    }
+  }
+  let verified = 0;
+  for (const [track, notes] of expected.entries()) {
+    const on = file.events.filter(e => e instanceof midi.NoteOnEvent && e.track === track);
+    notes.sort((a,b) => a.tick-b.tick);
+    assert.equal(on.length, notes.length, 'Attack count on string '+(track+1));
+    for (const [i, attack] of on.entries()) {
+      assert.equal(attack.noteKey, notes[i].key, 'Pitch on string '+(track+1)+' at tick '+attack.tick);
+      verified++;
+    }
+  }
+  const plain = buildGuitarMidi(score);
+  const gates = f => f.events.filter(e => e instanceof midi.NoteOnEvent || e instanceof midi.NoteOffEvent)
+    .map(e => [e instanceof midi.NoteOnEvent, e.tick, e.track, e.channel, e.noteKey]);
+  assert.deepEqual(gates(file), gates(plain), 'Dynamics changed a note, attack or release');
+  return verified;
+}
+
 const files = [], additional = [];
 const labelled = new Set(headers.map(label => label.sourceSha256));
 const extras = Array.from(current).filter(([sha]) => !labelled.has(sha))
@@ -56,7 +111,7 @@ for (const label of [...headers,...extras]) {
   const doc = current.get(sha)?.doc;
   const reference = labelled.has(sha);
   const {audition,...result} = inspect(doc,reference ? label : null);
-  assert.equal(doc.recognizer,'tab-omr-1.20');
+  assert.equal(doc.recognizer,'tab-omr-1.21');
   if (previous && (reference || previous.has(sha))) {
     const prior = previous.get(sha)?.doc;
     const {audition:unused,...before} = inspect(prior,reference ? label : null);
@@ -73,12 +128,14 @@ for (const label of [...headers,...extras]) {
   }
   try {
     assert.ok(audition.document, audition.error);
+    result.printedGroups = checkPrintedGroups(doc);
     const score = buildScore(audition.document, audition.measures);
     const positions = playbackTimeline(score,doc,audition.measures);
     assert.equal(new Set(positions.map(p => p.measure)).size, doc.measures.length);
-    const file = buildGuitarMidi(score);
+    const file = buildGuitarMidi(score, undefined, true);
+    result.verifiedGuitarAttacks = verifyGuitar(score, doc, file);
     const attacks = file.events.filter(e => e instanceof midi.NoteOnEvent);
-    assert.ok(attacks.length && attacks.every(e => Number.isFinite(e.tick) && e.noteKey>=0 && e.noteKey<128));
+    assert.ok(attacks.length && attacks.every(e => Number.isFinite(e.tick) && e.noteKey>=0 && e.noteKey<128 && e.noteVelocity > 0 && e.noteVelocity <= 127));
     // A drum hit cannot stand in for a missing guitar track. Compare each
     // written hit to the guitar clock, including grace time and tied beats.
     const hits = attacks.filter(e => e.channel === 9);

@@ -745,4 +745,10 @@ def recognize_system(page, staff, measures, render_cache=None, multiscale=True):
         if all(abs(scale - old) > .05 for old in scales): scales.append(scale)
     variants = [results] + [recognize_system_at_scale(page, staff, measures, scale, cache) for scale in scales[1:]]
     from multiscale import reconcile
-    return [reconcile([variant[i] for variant in variants], scales, preserve_primary=native is not None) for i in range(len(results))]
+    selected = [reconcile([variant[i] for variant in variants], scales, preserve_primary=native is not None)
+                for i in range(len(results))]
+    if native is None:
+        from printed_rhythm import page_ink
+        from performance_marks import check_system
+        check_system(selected, variants, cache[base], page_ink(page, base, cache), staff, base, read_glyph)
+    return selected

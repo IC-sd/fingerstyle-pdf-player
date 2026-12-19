@@ -14,7 +14,7 @@ from raster import locate_measures, detect_layout
 from tuning import STANDARD_TUNING, detect_tuning, evidence
 from recognition_evidence import resolve_parentheses, measure_evidence, artificial_harmonic_issue
 
-VERSION = "tab-omr-1.20"
+VERSION = "tab-omr-1.21"
 
 
 def spans_of(page):
@@ -317,9 +317,15 @@ def parse_page(page, page_index, start_index, meter, image_staffs=None):
                     # Without its endpoint, marking the entire bar is unsafe.
                     problems.append('闷音作用范围需核对，可在对应拍组填写 PM')
                 elif text == 'sl.':
-                    candidates = [b for b in beats if b['x'] <= cx]
-                    if candidates:
-                        for note in candidates[-1]['notes']: note['slide'] = True
+                    # A slur above a chord may only join one moving voice.
+                    for start, target in zip(beats, beats[1:]):
+                        if start['x'] <= cx < target['x']:
+                            for note in start['notes']:
+                                if not note.get('dead') and any(
+                                        t['string'] == note['string'] and t['fret'] != note['fret']
+                                        and not t.get('dead') for t in target['notes']):
+                                    note['slide'] = True
+                            break
                 elif text in ('AH', 'A.H.'):
                     issue = artificial_harmonic_issue(span, beats, gap, unresolved)
                     if issue:

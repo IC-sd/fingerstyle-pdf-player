@@ -99,7 +99,7 @@ try {
         return canvases.length === pages && canvases.every(canvas => canvas.dataset.renderedDocument === id);
       }, { id, pages: document.pages.length }, { timeout: 60000 });
       record.allPagesRendered = true;
-      assert.equal(document.recognizer, 'tab-omr-1.20');
+      assert.equal(document.recognizer, 'tab-omr-1.21');
       record.pages = document.pages.length; record.measures = document.measures.length; record.bpm = document.bpm;
       record.initialRange = await Promise.all(['练习起点', '练习终点'].map(async name =>
         Number(await page.getByRole('spinbutton', { name, exact: true }).inputValue()) - 1));

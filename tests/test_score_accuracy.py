@@ -45,6 +45,9 @@ class AccuracyTests(unittest.TestCase):
 
     def test_broken_heart_body_hits_are_separate_from_muted_brushes(self):
         _, bars = bars_until('Mr. Broken Heart', 93)
+        for number in (11, 15, 47):
+            notes = bars[number-1]['beats'][0]['notes']
+            self.assertIn((5, 2), [(n['string'], n['fret']) for n in notes])
         self.check_four_four(bars, 93)
         for number in range(65, 69):
             beats = bars[number-1]['beats']
@@ -410,6 +413,16 @@ class AccuracyTests(unittest.TestCase):
             grace, = [b for b in bars[number-1]['beats'] if b.get('grace')]
             self.assertTrue(grace['notes'][0]['slide'])
             self.assertEqual(grace['notes'][0]['fret'],10)
+        for number in (5, 35, 73, 74, 75, 103, 105):
+            for i in (2, 6):
+                note = next(n for n in bars[number-1]['beats'][i]['notes'] if n['string'] == 2)
+                self.assertEqual((note['fret'], note['harmonic']['touch']), (3, 12), number)
+        for number in (49, 94):
+            beat = bars[number-1]['beats'][0]
+            self.assertTrue(beat['arpeggio'])
+            self.assertEqual({n['string']: n['fret'] for n in beat['notes']}, {1:0, 2:0, 3:0, 4:2, 5:3})
+        for number, i in ((94, 4), (95, 5)):
+            self.assertEqual(bars[number-1]['beats'][i]['notes'][0]['fret'], 5)
         harmonics = [n for b in bars[33]['beats'] for n in b['notes'] if n.get('harmonic')]
         self.assertEqual([n['fret'] for n in harmonics], [2,0,3,0]*2)
         self.assertTrue(all(n['harmonic']['touch']==12 for n in harmonics))

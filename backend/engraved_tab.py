@@ -2,6 +2,7 @@
 import re
 
 from tuning import evidence
+from vector_techniques import read_vector_techniques
 
 
 def _center(span):
@@ -82,8 +83,8 @@ def _quarter_triplet(beats, spans, bottom, gap):
     return False
 
 
-def _bass_mutes(beats, spans, drawings, rows, gap):
-    """Only use bass-only muting if the score explicitly defines P.M. that way."""
+def _palm_mutes(beats, spans, drawings, rows, gap, bass_only):
+    """A legend can restrict P.M. to the lowest bass. Preserve the treble in that case."""
     dashes = [d['rect'] for d in drawings if d.get('dashes') and d['dashes'].startswith('[ ')
               and len(d['items'])==1 and d['items'][0][0]=='l']
     for span in spans:
@@ -98,6 +99,10 @@ def _bass_mutes(beats, spans, drawings, rows, gap):
         end = shaft.x1 if shaft else x+.22*gap
         for beat in beats:
             if not x-.22*gap <= beat['x'] <= end or beat.get('grace'):
+                continue
+            if not bass_only:
+                if any(not n.get('dead') and not n.get('tie') for n in beat['notes']):
+                    beat['palmMute'] = True
                 continue
             bass = max(beat['notes'],key=lambda n:n['string'],default=None)
             if bass and bass['string']>=4 and not (bass.get('dead') or bass.get('harmonic') or bass.get('tie')):
@@ -205,8 +210,8 @@ def read_engraving(page, measures, staffs, drawings, spans):
             beats = m['beats']
             left,_,right,_ = m['bbox']
             _arpeggios(beats,band,rows,gap)
-            if bass_only:
-                _bass_mutes(beats,text,band,rows,gap)
+            if any(s['text'].strip() == 'P.M.' for s in text):
+                _palm_mutes(beats,text,band,rows,gap,bass_only)
             # Tempo can be above the rehearsal label and outside the usual
             # header window. Require a printed quarter note beside the value.
             for s in text:
@@ -229,3 +234,5 @@ def read_engraving(page, measures, staffs, drawings, spans):
             m['issues'] = [s for s in m['issues'] if '时值合计' not in s and s!='未找到可识别的节奏符干']
             m['issues'].append('根据矢量谱面识别时值，请对照原谱核对')
             m['status'] = 'review'
+        read_vector_techniques([m for m in measures if m['staff'] == index and not m.get('voices')],
+                               text, band, rows, gap)

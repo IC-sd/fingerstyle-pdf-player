@@ -186,6 +186,13 @@ export function buildScore(document: ScoreDocument, measures: Measure[], options
           note.isTieDestination = Boolean(previous?.notes.some(p => !p.dead && p.string === n.string
             && p.fret === n.fret && p.harmonic?.type === n.harmonic?.type && p.harmonic?.touch === n.harmonic?.touch));
         }
+        if (n.bendRelease && !n.dead && !n.tie && !n.harmonic && !n.slide && !n.slideDown && n.fret > 0) {
+          // alphaTab offsets span 0..60 and bend amounts use quarter tones.
+          note.addBendPoint(new model.BendPoint(0, 0));
+          note.addBendPoint(new model.BendPoint(27, 2));
+          note.addBendPoint(new model.BendPoint(33, 2));
+          note.addBendPoint(new model.BendPoint(60, 0));
+        }
         if (n.slideIn) note.slideInType = model.SlideInType.IntoFromBelow;
         if (n.slide) note.slideOutType = model.SlideOutType.Shift;
         else if (n.slideDown) note.slideOutType = model.SlideOutType.OutDown;

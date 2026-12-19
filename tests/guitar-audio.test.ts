@@ -194,3 +194,52 @@ test('midiLoad replacement preserves the original file identity and refuses mism
   file.tickShift = 60;
   assert.throws(() => replaceGuitarMidi(file, score), /装饰音时间/);
 });
+
+test('half-step bend and return round-trips and changes only the fretted voice', () => {
+  const m = bar();
+  const text = '4 2:7b,6:0\n4 2:7\n2 r';
+  m.beats = parseBeats(text, m);
+  assert.equal(formatBeats(m), text);
+  for (const token of ['xb', '0b', '7/b', '7~b', '/7b', '7@N7b'])
+    assert.throws(() => parseBeats('1 2:' + token, m), /推弦/);
+  const file = buildGuitarMidi(buildScore(document([m]), [m]), undefined, true);
+  const curves = file.events.filter((e): e is midi.NoteBendEvent => e instanceof midi.NoteBendEvent);
+  const values = curves.filter(e => e.track === 1 && e.tick <= 960).map(e => e.value);
+  assert.equal(Math.max(...values), 0x88000000);
+  assert.equal(values.at(-1), 0x80000000);
+  assert.ok(curves.filter(e => e.track === 5).every(e => e.value === 0x80000000));
+  assert.deepEqual(attacks(file).filter(e => e.track === 1).map(e => [e.tick, e.noteKey]), [[0,66],[960,66]]);
+});
+
+test('a tied bend returns in its written beat and sustains without re-plucking', () => {
+  const a = bar(0), b = bar(1);
+  a.beats = parseBeats('2 r\n4 r\n8 r\n8 2:7b', a);
+  b.beats = parseBeats('8 2:7~,6:3\n8 3:0\n2 r\n4 r', b);
+  const full = buildGuitarMidi(buildScore(document([a,b]), [a,b]));
+  const solo = buildGuitarMidi(buildScore(document([a,b]), [a]));
+  const curve = (f: midi.MidiFile) => f.events.filter((e): e is midi.NoteBendEvent =>
+    e instanceof midi.NoteBendEvent && e.track === 1).map(e => [e.tick, e.value]);
+  assert.deepEqual(curve(full), curve(solo));
+  assert.deepEqual(curve(full).at(-1), [3840, 0x80000000]);
+  assert.equal(attacks(full).filter(e => e.track === 1).length, 1);
+  assert.ok(full.events.some(e => e instanceof midi.NoteOffEvent && e.track === 1 && e.tick === 4320));
+});
+
+test('fingerstyle accentuates the melody without changing timing, pitch, gates or slides', () => {
+  const m = bar();
+  m.beats = parseBeats('4 1:3,3:0,6:3 slap\n4 2:2/\n4 2:4\n4 4:x,5:x,6:x US', m);
+  const score = buildScore(document([m]), [m]);
+  const flat = buildGuitarMidi(score), played = buildGuitarMidi(score, undefined, true);
+  assert.deepEqual(gates(played), gates(flat));
+  assert.deepEqual(bends(played), bends(flat));
+  const voices = attacks(played);
+  const velocity = (track: number) => voices.find(e => e.track === track)!.noteVelocity;
+  assert.ok(velocity(0) > velocity(5) && velocity(5) > velocity(2));
+  assert.ok(velocity(6) < attacks(flat).find(e => e.track === 6)!.noteVelocity);
+  assert.ok(voices.filter(e => e.tick >= 2880).every(e => e.noteVelocity < velocity(2)));
+  assert.ok(voices.every(e => e.noteVelocity > 0 && e.noteVelocity <= 127));
+  const target = native(score);
+  replaceGuitarMidi(target, score, undefined, true);
+  assert.deepEqual(attackSignature(target), attackSignature(played));
+  assert.deepEqual(attackSignature(buildGuitarMidi(score)), attackSignature(flat));
+});

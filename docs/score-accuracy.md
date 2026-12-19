@@ -1,4 +1,29 @@
-# 弦间 0.1.0-demo.13 识谱与播放验收
+# 弦间 0.1.0-demo.14 识谱与播放验收
+
+## 1.21 逐音和演奏技巧
+
+从 31 份原 PDF 重新导入 2,501 小节，逐份对照代表小节，检查品位、滑音、打板、点弦和扫弦方向。与 1.20 按小节、拍内位置和弦号对齐后，复查了全部音符变化。修正了 21 处品位或泛音读数，补回 5 个漏音。整库仍有符号和时值需要推断，播放器无需临时估拍。
+
+| 检查 | 结果 | 范围 |
+| --- | ---: | --- |
+| 原谱新增抽查拍组 | 42 / 42 | 31 首共 120 个弦位，含死音，检查同时出现的技巧 |
+| 原有固定片段音符 | 293 / 293 | 14 首的 33 个片段，另有 3 处延音检查 |
+| 逐弦发音 | 36,154 次 | 整曲 MIDI 与调弦、变调夹、品位和泛音算出的键号逐弦比对 |
+| 打板和拍弦 | 3,890 次 | 逐项比对起音位置及鼓组键号 |
+| 指弹力度开关 | 40,044 次起音 | 两种模式的起音、收音时间、通道、轨道和键号一致 |
+
+原谱参考位置由人工读谱选定。整曲 MIDI 检查验证播放是否忠实执行识别稿，无法发现两者共有的识谱错误。两组抽查可能重叠，不能相加推算整库准确率。所有频次都按谱面顺序计算。
+
+- 《Flower Dance》第 71、73 小节和《追逐水星》第 19、21、44、49 小节等位置，分开读取波形琶音箭头和品位。《追逐水星》第 44 小节第二拍补回二弦 13 品，第四拍从误读的 17 品改为 7 品。第 51 小节补回一弦空弦。
+- 《打上花火》第 5、35、73、74、75、103、105 小节按同弦的重复图形恢复二弦 3 品、15 品触弦的人工泛音。第 94、95 小节、《罗生门》第 17 小节和《鸟之诗》第 27 小节修正了 5 品与 6 品的混淆。
+- 《Mr. Broken Heart》第 11、15、47 小节在四弦滑音下方补回五弦 2 品。
+- 《老人と海》第 30 小节分开读取上下扫、点泛音与星号。《Amnesia》第 17 小节保留同时出现的点弦与拍弦。《Cry For Me》第 66 小节末尾二弦 7 品推高半音后回落，跨小节只延音，不再次拨弦。
+
+新增识别的技巧包括 935 次打板或拍弦、91 处点弦、79 处琶音和 13 处半音推弦回落。另有 156 个泛音据 TH 标记细分为点泛音。以上为识别稿变化量，打击音色仍用鼓组近似，人工泛音与点泛音共用钢弦采样。
+
+打包版另取 19 首实测桌面发声和同步高亮，并在其中 12 首跳转到指定技巧片段。离线合成器加载 375 个钢弦采样，六弦各测三档力度，共 18 次拨弦均有可测输出。听感仍受演奏力度、移调范围和采样种类影响。
+
+## 1.20 时值验收
 
 用打包版识谱器 1.20 从 31 份原 PDF 重新导入，按页码、谱行和横向范围与 1.19 匹配。此前有 13 首共 35 个小节在播放时需要临时估计节奏，本版这 35 个位置都能直接生成播放时值，没有新增缺拍。
 
@@ -93,10 +118,11 @@ npm test
 node scripts/recognize-corpus.mjs
 $library = (Get-Content -Raw test-results/playback-corpus/current-run.json | ConvertFrom-Json).library
 npm run test:transcription -- --scores "$library"
-python -X utf8 -B scripts/benchmark_scores.py --scores "$library" --baseline .cache/omr-eval/base19
+python -X utf8 -B scripts/benchmark_scores.py --scores "$library"
+python -X utf8 -B scripts/review_performance.py --scores "$library"
 $env:GUITAR_PLAYBACK_LIBRARY = $library
 npm run test:packaged-audio
 npm run verify:release
 ```
 
-如保留了 1.19 的识谱结果，可以给 `test:transcription` 增加 `--baseline .cache/omr-eval/base19`，或替换为自己的旧版结果目录。新版检查按纸面顺序逐曲生成 MIDI 并验证每个小节都有播放位置。反复、跳转和特殊演奏技法请对照原谱检查。输出包括 `test-results/识谱核对清单.md`、`test-results/transcription.json` 和 `test-results/recognition-benchmark.json`。
+原谱对照页 `test-results/逐音与技巧对照.html` 与相邻的 `review-images` 目录仅保留在本地。保留有 1.20 识别稿时，给对照脚本加上 `--baseline .cache/omr-eval/v20c`，可筛选音符和奏法变化。目录可替换为自己的旧版结果目录。新版检查按纸面顺序逐曲生成 MIDI 并验证每个小节都有播放位置。反复、跳转和特殊演奏技法请对照原谱检查。输出包括 `test-results/识谱核对清单.md`、`test-results/transcription.json` 和 `test-results/recognition-benchmark.json`。

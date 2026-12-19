@@ -76,6 +76,7 @@ const editorSegno = ref(false), editorCoda = ref(false), editorFine = ref(false)
 const editorNavigation = ref<'' | 'ds' | 'dc'>('');
 const editorNavigationEnding = ref<'fine' | 'coda' | 'end'>('end');
 const followRepeats = ref(false);
+const fingerstyle = ref(true);
 let playbackPositions: ReturnType<typeof playbackTimeline> = [];
 let showPlaybackPosition = false;
 const markTool = ref<MarkTool>('select');
@@ -585,6 +586,7 @@ watch(loading, async busy => {
   }
 });
 watch(followRepeats, () => rebuild());
+watch(fingerstyle, () => rebuild(true));
 
 function restorePlayback() {
   if (!api || !ready.value || !resumeAfterLoad) return;
@@ -607,7 +609,7 @@ function initPlayer() {
     });
     api.error.on(error => { message.value = `播放器：${error.message}`; ready.value = false; renderInFlight = false; });
     api.midiLoad.on(file => {
-      if (api?.score) replaceGuitarMidi(file, api.score, api.settings);
+      if (api?.score) replaceGuitarMidi(file, api.score, api.settings, fingerstyle.value);
     });
     api.midiLoaded.on(event => {
       renderMidiReady = true;
@@ -755,13 +757,14 @@ onBeforeUnmount(() => { recognitionEpoch++; detachProgress?.(); window.removeEve
             <div v-else-if="selectionProblem" class="notice warning">{{ selectionProblem }}</div>
             <button v-if="draftPlayback" class="quiet-button full" :disabled="!ready" @click="togglePlay">{{ playing ? '暂停播放' : '播放识别乐谱' }}</button>
             <p class="practice-tip">原谱上的绿色区域可以练习。橙色虚线表示需要核对，点击小节可查看。</p>
+            <label class="checkbox-row" title="突出旋律，减轻伴奏、闷弦和打板力度。关闭后使用原始力度。"><input v-model="fingerstyle" type="checkbox" />指弹力度</label>
             <label class="checkbox-row"><input v-model="followRepeats" type="checkbox" />按反复与跳转演奏</label><p v-if="document.navigationNotice" class="practice-tip">原谱有导航标记，请在小节设置中核对反复与跳转。关闭上方选项可直行练习。</p><div class="recognition-controls"><select v-model="recognitionMode" aria-label="识谱方式"><option value="optical">本地数字与节奏识别</option><option value="neural">本地模型识谱</option></select><button class="quiet-button full" :disabled="loading" @click="recognizeAgain"><RefreshCw :size="14" />识别选区未确认小节</button></div>
             <div v-if="currentMeasure" ref="measureEditor" class="measure-editor">
               <div class="panel-heading"><strong>第 {{ currentMeasure.number }} 小节</strong><span class="badge" :class="{ amber: !measurePlayable(currentMeasure) }">{{ measurePlayable(currentMeasure) ? '可练习' : '待校正' }}</span></div>
               <p v-for="issue in currentMeasure.issues" :key="issue" class="issue">{{ issue }}</p>
               <div v-if="currentMeasure.evidence" class="recognition-evidence" aria-label="识别依据"><p :title="currentMeasure.evidence.pitch.detail">音符 · {{ evidenceLabels[currentMeasure.evidence.pitch.state] }}</p><p :title="currentMeasure.evidence.rhythm.detail">节奏 · {{ evidenceLabels[currentMeasure.evidence.rhythm.state] }}</p><p v-if="currentMeasure.scaleCheck" aria-label="清晰度核对">清晰度核对 · {{ currentMeasure.scaleCheck.agreement ? '结果一致，仍需确认' : '存在分歧，请核对候选' }}</p><small v-for="(item, index) in currentMeasure.unresolved" :key="index">待核对：{{ item.string ? `${item.string} 弦 ` : '' }}「{{ item.raw }}」</small></div>
               <button class="text-button" @click="changeLayout({ type: 'merge', index: inspector })">合并右侧小节（合并后重新校正）</button>
-              <details><summary>核对 / 修改音符</summary><p class="editor-help">每行一拍组：<code>4 4:2</code> 是四分音符、4 弦 2 品；<code>8 2:3,3:0</code> 是同时拨弦。<code>4 r</code> 是休止，末尾 H 表示击勾弦。附点如 4.，连音如 T3:2；PM 整拍闷音、DS/US 扫弦、AR 琶音、TAP 点弦、tap/slap 打板。<code>16 2:0,3:0 DS slap</code> 表示下扫弦同时打板。泛音如 1:12@N12 或 2:7@A12；~ 延音，<code>1:/8</code> 滑入 8 品，<code>1:8/</code> 滑向下一音，<code>4:5v</code> 向低品滑出，<code>3:2,5:1m</code> 只闷五弦。G 为拍前装饰音，不占主拍。独立旋律和低音可分段填写 [声部 1]、[声部 2]，每个声部单独补齐拍数。</p><label class="meter-editor">拍号<input v-model.number="editorMeter[0]" type="number" min="1" max="12" aria-label="小节拍号分子" /><span>/</span><select v-model.number="editorMeter[1]" aria-label="小节拍号分母"><option :value="2">2</option><option :value="4">4</option><option :value="8">8</option><option :value="16">16</option></select></label><label class="checkbox-row"><input v-model="editorPickup" type="checkbox" />弱起或短尾小节（允许不足整小节）</label><div v-if="timingDraft" class="timing-draft">
+              <details><summary>核对 / 修改音符</summary><p class="editor-help">每行一拍组：<code>4 4:2</code> 是四分音符、4 弦 2 品；<code>8 2:3,3:0</code> 是同时拨弦。<code>4 r</code> 是休止，末尾 H 表示击勾弦。附点如 4.，连音如 T3:2；PM 整拍闷音、DS/US 扫弦、AR 琶音、TAP 点弦、tap/slap 打板。<code>16 2:0,3:0 DS slap</code> 表示下扫弦同时打板。泛音如 1:12@N12 或 2:7@A12；~ 延音，<code>1:/8</code> 滑入 8 品，<code>1:8/</code> 滑向下一音，<code>4:5v</code> 向低品滑出，<code>2:7b</code> 上推半音后回落，<code>3:2,5:1m</code> 只闷五弦。G 为拍前装饰音，不占主拍。独立旋律和低音可分段填写 [声部 1]、[声部 2]，每个声部单独补齐拍数。</p><label class="meter-editor">拍号<input v-model.number="editorMeter[0]" type="number" min="1" max="12" aria-label="小节拍号分子" /><span>/</span><select v-model.number="editorMeter[1]" aria-label="小节拍号分母"><option :value="2">2</option><option :value="4">4</option><option :value="8">8</option><option :value="16">16</option></select></label><label class="checkbox-row"><input v-model="editorPickup" type="checkbox" />弱起或短尾小节（允许不足整小节）</label><div v-if="timingDraft" class="timing-draft">
                   <p>{{ audition?.reasons[currentMeasure.number] }}。可先填入试听时值，对照原谱修改后再确认。</p>
                   <button class="text-button" :disabled="editorText !== formatBeats(currentMeasure)" @click="editorText = formatBeats(timingDraft)">填入试听时值</button>
                   <button class="text-button" :disabled="editorText !== formatBeats(timingDraft)" @click="editorText = formatBeats(currentMeasure)">还原识别结果</button>

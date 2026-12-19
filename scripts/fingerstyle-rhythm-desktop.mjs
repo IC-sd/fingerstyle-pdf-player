@@ -7,7 +7,9 @@ import { midi } from '@coderline/alphatab';
 import { _electron as electron } from 'playwright';
 import { prepareAudition } from '../src/audition.ts';
 import { buildScore } from '../src/music.ts';
-import { buildGuitarMidi } from '../src/guitar-audio.ts';
+import { buildGuitarMidi as render } from '../src/guitar-audio.ts';
+
+const buildGuitarMidi = score => render(score, undefined, true);
 
 const output = path.resolve('test-results/score-playback');
 const appRoot = path.resolve('release/弦间/resources/app');
@@ -32,7 +34,7 @@ const report = {
   frontendSha256: await digest(path.join(appRoot, 'dist/index.html')),
   files: [],
 };
-for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症', '诀别书', 'Fractures', 'The Way I Still Love You']) {
+for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. Broken Heart', 'Sincerely', '愿与愁', '静悄悄', '撒野', '拼凑的断音', '打上花火', 'Insomnia失眠症', '诀别书', 'Fractures', 'The Way I Still Love You', 'Cry For Me', '老人と海', '追逐水星', 'Amnesia']) {
   const name = names.find(n => n.endsWith('.pdf') && n.includes(fragment));
   assert.ok(name, fragment);
   const file = path.join(corpus, name);
@@ -40,7 +42,7 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
   const { document: doc } = await library.importPdf(file);
   assert.equal(doc.id, sha256);
   assert.equal(await digest(file), sha256);
-  assert.equal(doc.recognizer, 'tab-omr-1.20');
+  assert.equal(doc.recognizer, 'tab-omr-1.21');
   const playback = prepareAudition(doc, doc.measures);
   assert.equal(playback.error, '');
   const auditionBar = number => {
@@ -77,6 +79,39 @@ for (const fragment of ['Call You Tonight', 'Silence', 'House', '晴天', 'Mr. B
     }
     return { attacks, bends };
   };
+  if (fragment === 'Cry For Me') {
+    const { attacks, events } = auditionBar(66);
+    const taps = attacks.filter(e=>e.channel===9 && e.noteKey===43).map(e=>e.tick);
+    assert.deepEqual(taps, [0,480,1920,2400]);
+    const bends = events.filter(e=>e instanceof midi.NoteBendEvent && e.track===1 && e.noteKey===69);
+    const peak = Math.max(...bends.map(e=>e.value));
+    assert.equal(peak, 0x88000000);
+    assert.equal(bends.at(-1).value, 0x80000000);
+    report.halfBend = { taps, peak, continuous:comparePlayback([66]) };
+  }
+  if (fragment === '老人と海') {
+    const { attacks } = auditionBar(30);
+    const sweep = attacks.filter(e=>e.tick<480 && e.track<6).map(e=>[e.tick,e.noteKey]);
+    assert.deepEqual(sweep, [[0,53],[20,60],[40,64]]);
+    const harmonic = attacks.filter(e=>e.tick===2880).map(e=>e.noteKey).sort((a,b)=>a-b);
+    assert.deepEqual(harmonic, [38,67,72,77]);
+    report.tappedChord = { sweep, harmonic, continuous:comparePlayback([30]) };
+  }
+  if (fragment === '追逐水星') {
+    const { attacks } = auditionBar(44);
+    const treble = attacks.filter(e=>e.track===1).map(e=>[e.tick,e.noteKey]);
+    assert.deepEqual(treble, [[60,73],[1080,73],[3000,67]]);
+    assert.equal(attacks.length,12);
+    report.waves = { treble, continuous:comparePlayback([44]) };
+  }
+  if (fragment === 'Amnesia') {
+    const { attacks } = auditionBar(17);
+    const tapped = attacks.filter(e=>e.track<6 && e.noteVelocity<64).map(e=>e.tick);
+    assert.deepEqual(tapped, [0,480,1920,2400]);
+    assert.equal(attacks.find(e=>e.tick===960).noteKey,82);
+    assert.equal(attacks.filter(e=>e.channel===9).length,7);
+    report.tapping = { tapped, continuous:comparePlayback([17]) };
+  }
   if (fragment === 'Mr. Broken Heart') {
     assert.deepEqual(playback.estimated, []);
     const breaks = [];
@@ -338,6 +373,14 @@ try {
     if (!doc.settingsConfirmed) await settings.waitFor();
     if (await settings.count()) await button('关闭设置').click();
     if (await button('练习设置').getAttribute('aria-pressed') === 'false') await button('练习设置').click();
+    if (index === 0) {
+      const dynamics = page.getByRole('checkbox', { name:'指弹力度', exact:true });
+      assert.ok(await dynamics.isChecked());
+      await dynamics.uncheck();
+      assert.ok(!await dynamics.isChecked());
+      await dynamics.check();
+      report.fingerstyle = await dynamics.isChecked();
+    }
     const end = page.getByRole('spinbutton', { name: '练习终点', exact: true });
     assert.equal(await end.inputValue(), String(doc.measures.length));
     const pending = prepareAudition(doc, doc.measures).estimated;
@@ -392,7 +435,8 @@ try {
     Object.assign(report.files[index], {first, last, audibleAndHighlighted:true});
     // Exercise the actual corrected phrases as well as the opening.
     const from = [['Call You Tonight',7], ['Insomnia',3], ['静悄悄',13], ['Silence',24], ['诀别书',48], ['Fractures',21],
-      ['The Way I Still Love You',10], ['Mr. Broken Heart',65]]
+      ['The Way I Still Love You',10], ['Mr. Broken Heart',65], ['Cry For Me',66],
+      ['老人と海',30], ['追逐水星',44], ['Amnesia',17]]
       .find(([title])=>doc.name.includes(title))?.[1];
     if (from) {
       const start = page.getByRole('spinbutton', { name: '练习起点', exact: true });

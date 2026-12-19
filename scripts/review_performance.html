@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>弦间 · 逐音与技巧对照</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1360px;padding:3vw;color:#143532;background:#f4f6f3;font:16px/1.55 system-ui,"Microsoft Yahei",sans-serif}
+h1,h2,p{margin:0 0 .7rem}h1{font-size:1.75em}h2{font-size:1.2em}p,small{color:#49605a}
+nav{display:flex;flex-wrap:wrap;gap:.65rem;margin:1.5rem 0}select,button{font:inherit;background:white;border:1px solid #bdd0c9;color:inherit;border-radius:.55rem;padding:.45rem .7rem;max-width:100%}
+#song{flex:1;min-width:min(100%,320px)}button{cursor:pointer}button:enabled:hover{background:#def1e6}button:disabled{opacity:.45}
+main{display:grid;grid-template-columns:1.15fr 1fr;gap:1.25rem;align-items:start}article,aside{border-radius:1rem;background:white;min-width:0;padding:1.25rem}article{position:sticky;top:1rem}img{width:100%;display:block}
+ol{padding-left:1.8rem}li{padding:.5rem 0 .5rem .35rem;border-bottom:1px solid #e7ede9}li::marker{color:#768a82}small{display:inline-block;min-width:4rem}strong{color:#076d57;font-weight:600;margin-left:.5rem;font-size:.9rem}li.changed{background:#fff5db}summary{cursor:pointer;color:#076d57}
+@media(max-width:850px){main{display:block}article{position:static;margin-bottom:1rem}#song{flex-basis:100%}}
+</style>
+<header><h1>弦间 · 逐音与技巧对照</h1><p id="summary"></p>
+<p>按小节查看原谱与识别稿。弦号后为品位，× 表示死音，续表示延音。泛音数字为触弦位置。浅黄色标出与旧稿有差异的拍组，仍需以原谱为准。</p></header>
+<nav>
+<select id="song" aria-label="选择乐谱"></select>
+<select id="mode" aria-label="筛选小节"><option value="">全部小节</option><option value="音符">音符变化</option><option value="奏法">奏法变化</option></select>
+<select id="bar" aria-label="选择小节"></select>
+<button id="prev">上一小节</button><button id="next">下一小节</button>
+</nav>
+<main>
+<article><h2 id="heading"></h2><p id="position"></p><img alt="原谱小节"></article>
+<aside><h2>识别结果</h2><ol id="current"></ol><details><summary>对比旧稿</summary><ol id="old"></ol></details></aside>
+</main>
+<script>
+const songs=/*SCORES*/[];
+const get=id=>document.getElementById(id);
+const song=get('song'), bar=get('bar'), mode=get('mode');
+const all=songs.flatMap(s=>s.bars);
+get('summary').textContent=songs.length+' 份乐谱 · '+all.length+' 小节 · '+all.filter(b=>b.kind==='音符').length+' 小节音符变化 · '+all.filter(b=>b.kind==='奏法').length+' 小节仅奏法变化';
+for(const [i,s] of songs.entries())song.add(new Option(s.name+' · '+s.bars.length+' 小节',i));
+function draw(id,rows,prior){
+  const list=get(id);
+  list.replaceChildren();
+  rows.forEach((r,i)=>{
+    const li=document.createElement('li');
+    if(prior?.length && JSON.stringify(r)!==JSON.stringify(prior[i]))li.className='changed';
+    const time=document.createElement('small'), marks=document.createElement('strong');
+    time.textContent=r[0]; marks.textContent=r[2]; li.append(time,r[1],marks); list.append(li);
+  });
+}
+function show(){
+  const s=songs[song.value], n=Number(bar.value), b=s.bars[n];
+  get('heading').textContent='第 '+(n+1)+' 小节'+(b.kind?' · '+b.kind+'变化':'');
+  get('position').textContent='原谱第 '+b.page+' 页 · 第 '+b.staff+' 行';
+  document.querySelector('img').src='review-images/'+s.id+'/'+n+'.png';
+  draw('current',b.rows,b.prior);draw('old',b.prior);
+  document.querySelector('details').hidden=!b.prior.length;
+  get('prev').disabled=bar.selectedIndex===0;
+  get('next').disabled=bar.selectedIndex===bar.length-1;
+}
+function options(){
+  const s=songs[song.value];
+  for(const option of mode.options)option.disabled=!!option.value&&!s.bars.some(b=>b.kind===option.value);
+  if(mode.selectedOptions[0].disabled)mode.value='';
+  bar.replaceChildren();
+  s.bars.forEach((b,i)=>{
+    if(!mode.value||mode.value===b.kind)bar.add(new Option('第 '+(i+1)+' 小节'+(b.kind?' · '+b.kind:''),i));
+  });
+  if(!mode.value)bar.selectedIndex=Math.max(0,s.bars.findIndex(b=>b.kind==='音符'));
+  show();
+}
+get('prev').onclick=()=>{bar.selectedIndex--;show()};
+get('next').onclick=()=>{bar.selectedIndex++;show()};
+song.onchange=mode.onchange=options;bar.onchange=show;options();
+</script>
+</html>
